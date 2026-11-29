@@ -104,6 +104,12 @@ reported plainly.
 ## Red Flags
 
 - Hand-editing `lanes.toml` or the defaults instead of the engine.
+- Setting `harness.coding = "controller"` while expecting a `via = "claude-code"`
+  lane to serve a worker role: the engine strips every claude-code lane from
+  architect, test_writer, coder and goldfish (review seats are exempt, and the
+  resolve notes name what was dropped). If a claude-code lane should architect or
+  write tests, keep `harness.coding` on `auto` — that preserves per-role lane
+  choice — and put the lane you want first in each role list.
 - Writing a machine-scope file from project-scope answers.
 - Agreeing to `--force` before showing the diff.
 - Setting a reviewer list to one lane from one family while other

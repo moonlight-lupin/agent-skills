@@ -21,6 +21,10 @@ controller = "auto"
 # role dispatches. "controller" means the controller's own subagents
 # (Hermes delegate_task, or the Claude Code Task tool). "auto" picks
 # claude-code when the `claude` binary is found and controller otherwise.
+# Worker roles only: when coding = "controller" (set directly, or via auto
+# when no `claude` binary exists), lanes with via = "claude-code" are excluded
+# from architect, test_writer, coder and goldfish; resolve notes name every
+# dropped role:lane pair. Review seats are exempt while the lane is available.
 coding = "auto"
 
 [claude_code]

@@ -66,6 +66,21 @@ T2 = two, cross-model (A + B); T3 and every live deploy = all three (A + B +
 C, the three-reviewer gate). The builder lane's model must differ from every
 reviewer lane's model.
 
+## The harness picks which lanes serve which roles
+
+`harness.coding` selects the dispatch machinery, and the machinery limits
+the lanes. `auto` resolves first (claude-code when the `claude` binary
+exists, otherwise controller), then the resolved value decides how the
+strip applies. With `coding = "claude-code"`, lanes with `via =
+"claude-code"` can serve every worker role. With the value resolved to
+`"controller"` — set directly, or by auto when no `claude` binary exists —
+those lanes are excluded from architect, test_writer, coder and goldfish;
+resolve names every dropped role:lane pair in its notes. Review seats are
+exempt, so a claude-code lane keeps its reviewer seat while it is
+available. To code on the controller while Claude Code architects and
+writes tests, set `roles.coder = ["controller", <fallback>]` and leave
+`harness.coding` on `auto`.
+
 ## Rules
 
 - **The TOML is the single source.** Never put a model id in a skill or

@@ -398,9 +398,15 @@ def resolve(cfg, args) -> tuple[int, dict]:
     ledger_rows = read_ledger(args.ledger)
     last_coder = next((r["to"] for r in reversed(ledger_rows) if r.get("event") == "coder"), None)
 
+    # Worker roles only (review seats are filled by build_panel and are exempt
+    # from the strip). ROLES + OPTIONAL_ROLES are exactly the roles the docs
+    # name (lanes.md, lanes.default.toml): architect, test_writer, coder, goldfish.
+    dropped_claude_code: list[str] = []
     for role in (*ROLES, *OPTIONAL_ROLES):
         cands = list(roles_cfg.get(role, []))
         if coding == "controller":
+            dropped_claude_code += (f"{role}: {lane}" for lane in cands
+                                    if cfg["lanes"][lane]["via"] == "claude-code")
             cands = [c for c in cands if cfg["lanes"][c]["via"] != "claude-code"]
         trace: list = []
         chosen = None
@@ -435,6 +441,11 @@ def resolve(cfg, args) -> tuple[int, dict]:
             continue
         result["roles"][role] = {"lane": chosen, "family": status[chosen]["family"],
                                  "model": status[chosen]["model"], "via": status[chosen]["via"]}
+
+    if dropped_claude_code:
+        result["notes"].append(
+            "coding=controller: claude-code lanes are excluded from worker roles: "
+            + ", ".join(dict.fromkeys(dropped_claude_code)))
 
     coder = result["roles"].get("coder")
     tier_key = "gate" if args.gate else args.tier
