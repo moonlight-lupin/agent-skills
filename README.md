@@ -54,7 +54,7 @@ agent_skills/
 │   └── disk-triage/                  ← triage survey → safe/ask buckets → execute → verify delta (renamed from disk-cleanup — bundled Hermes plugin now owns that name)
 └── plugins/                          ← installable Hermes Agent plugins
     ├── skill-retrieval/              ← BM25 retrieval that injects the top-K relevant skills per turn
-    ├── assay/              ← eight-skill development pipeline (orchestrator/grill/spec/test-evals/build/review-commit + briefs + review-lessons) with a pre_tool_call create-gate hook
+    ├── assay/          ← eight-skill development pipeline (orchestrator/grill/spec/test-evals/build/review-commit + briefs + review-lessons) with a pre_tool_call create-gate hook
     ├── skill-governance/          ← skill provenance + drift acks + advisory contrastive probes behind one composed hook surface (successor to the retired skill-manifest + contrastive-advisor plugins)
     └── lumen/                     ← LLM wiki plugin: methodology + memory-fed curator
 ```

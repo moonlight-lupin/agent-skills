@@ -98,7 +98,7 @@ def config_sources(explicit: list[str] | None, repo: str | None) -> list[tuple[P
     machine config and explicitly named files are trusted; the repo-local
     .assay/lanes.toml is untrusted (see strip_untrusted)."""
     srcs: list[tuple[Path, bool]] = [(defaults_src(), True)]
-    env = os.environ.get("DEV_ASSAY_LANES")
+    env = os.environ.get("ASSAY_LANES")
     if env:
         srcs.append((Path(env).expanduser(), True))
     else:
@@ -684,7 +684,7 @@ SETUP_EXIT_HELP = (
 )
 
 _TRUST_EDITABLE_LANE_KEYS = ("model", "effort")
-MACHINE_TARGET_ENV = "DEV_ASSAY_LANES"
+MACHINE_TARGET_ENV = "ASSAY_LANES"
 
 
 def _parse_value(raw: str):
@@ -857,7 +857,7 @@ _SETUP_KEY_RE = re.compile(r"^[A-Za-z0-9_\-+@.]+$")
 
 
 def _machine_active_path() -> Path:
-    """The machine override path the LOADER would use next: $DEV_ASSAY_LANES,
+    """The machine override path the LOADER would use next: $ASSAY_LANES,
     else the first candidate that exists, else the first candidate (the write
     target when no override exists yet). Mirrors config_sources, so setup
     never silently shadows an active ~/.config override (R2 finding 5)."""
@@ -874,7 +874,7 @@ def _machine_active_path() -> Path:
 def _trusted_base(defaults: dict) -> dict:
     """The trusted config state (defaults + machine/env override) that project
     scope types against — the same view the loader strips against. A missing
-    $DEV_ASSAY_LANES file is a legal first-time setup target (empty base);
+    $ASSAY_LANES file is a legal first-time setup target (empty base);
     an EXISTING file that does not parse is refused up front (R3 finding B)."""
     base = copy.deepcopy(defaults)
     p = _machine_active_path()
@@ -1150,7 +1150,7 @@ def _load_current(project: bool, repo: str | None):
 
 def _setup_roundtrip(project: bool, repo: str | None) -> tuple[dict, dict]:
     """doctor + resolve-T2 over the CURRENT config state. A machine override
-    that does not exist YET (first-time $DEV_ASSAY_LANES target) loads as
+    that does not exist YET (first-time $ASSAY_LANES target) loads as
     defaults-only, in memory — the roundtrip still reports real state instead
     of refusing (gate finding 2)."""
     cfg, used = _load_current(project, repo)

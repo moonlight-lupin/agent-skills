@@ -1,6 +1,6 @@
 """lanes.py: detection, the coder ladder, review panels, dispatch commands.
 
-Every test isolates config: DEV_ASSAY_LANES points at an empty machine file,
+Every test isolates config: ASSAY_LANES points at an empty machine file,
 and every CLI is pointed at a fake (an absolute path to this Python, plus a
 script) or a path that doesn't exist, so results never depend on what the
 test machine has installed.
@@ -57,7 +57,7 @@ def env(tmp_path):
     fake.write_text(FAKE_CLAUDE, encoding="utf-8")
     e = {k: v for k, v in os.environ.items()
          if k not in ("OLLAMA_API_KEY", "DEEPSEEK_API_KEY", "FAKE_FAIL", "FAKE_VERSION")}
-    e["DEV_ASSAY_LANES"] = str(machine)
+    e["ASSAY_LANES"] = str(machine)
     return {"tmp": tmp_path, "env": e, "fake": fake}
 
 

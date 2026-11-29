@@ -3,7 +3,7 @@
 # Every model name and CLI invocation the pipeline uses lives in config, never in a skill.
 # This file ships with the plugin and works on a machine that has only Claude Code.
 # Don't edit it. Override it per machine in ~/.hermes/assay/lanes.toml, or
-# ~/.config/assay/lanes.toml, or $DEV_ASSAY_LANES.
+# ~/.config/assay/lanes.toml, or $ASSAY_LANES.
 # Override it per project in <repo>/.assay/lanes.toml.
 # Overrides merge table by table. A list replaces the whole list.
 #

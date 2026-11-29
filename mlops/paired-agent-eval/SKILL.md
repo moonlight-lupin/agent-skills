@@ -27,7 +27,7 @@ success, regressions, review_rounds).
 
 ## When to Use
 
-Load this skill when the user asks whether the assay (or any staged
+Load this skill when the user asks whether the assay pipeline (or any staged
 agent workflow) is worth its cost — "run an A/B pilot", "empirically test
 whether T2/T3 justify their overhead", "evaluate the pipeline against a
 baseline" — or when asked to analyze results produced by

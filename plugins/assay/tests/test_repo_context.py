@@ -1,4 +1,4 @@
-"""RED tests for the repo-context inventory engine (assay 0.6.1, Task 1).
+"""RED tests for the repo-context inventory engine (0.8.0-previous release as dev-pipeline, Task 1).
 
 Seam: the inventory script's CLI (skills/repo-context/scripts/inventory.py),
 drive as a subprocess against fixture git repos — the only public seam of the

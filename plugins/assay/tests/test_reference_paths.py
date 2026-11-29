@@ -10,7 +10,7 @@ Two guarantees over ``plugins/assay/``:
 2. No private project identity appears in the plugin tree. The identity term
    list is INTENTIONALLY NOT in this public file: the scanner reads one regex
    per line from a local denylist (default ``~/.hermes/config/private-scrub-
-   denylist.txt``, override with env ``DEV_ASSAY_DENYLIST``). Without the
+   denylist.txt``, override with env ``ASSAY_DENYLIST``). Without the
    file the identity test skips — the guard is enforced on machines that keep
    the denylist, and the public repo never publishes what it screens for.
 """
@@ -107,7 +107,7 @@ def _citations(text: str):
 
 def _load_denylist():
     """One regex per line; the file lives OUTSIDE the repo on purpose."""
-    path = Path(os.environ.get("DEV_ASSAY_DENYLIST",
+    path = Path(os.environ.get("ASSAY_DENYLIST",
                                Path.home() / ".hermes/config/private-scrub-denylist.txt"))
     if not path.is_file():
         return None
@@ -120,7 +120,7 @@ def test_no_private_project_identities():
     deny_re = _load_denylist()
     if deny_re is None:
         pytest.skip("local denylist absent — the public tree must not publish "
-                    "the identity list it screens for (set DEV_ASSAY_DENYLIST)")
+                    "the identity list it screens for (set ASSAY_DENYLIST)")
     offenders = []
     for f in sorted(BASE.rglob("*")):
         if not f.is_file() or "__pycache__" in f.parts or f.suffix in (".pyc", ".pyo"):
@@ -147,7 +147,7 @@ def test_every_plugin_context_citation_resolves():
                 tok_clean.startswith(("/", "~"))
                 or tok_clean.startswith(RUNTIME_PREFIXES)
                 or tok_clean.startswith(UPSTREAM_PREFIXES)
-                or tok_clean.startswith(("sdd/", ".github/", "assay-hygiene"))
+                or tok_clean.startswith(("sdd/", ".github/", "dev-pipeline-hygiene"))
                 or tok_clean.startswith(tuple(f"{d}/" for d in OUTSIDE_SKILL_DIRS))
                 or tok_clean.startswith(tuple(e + "/" for e in OUTSIDE_SKILL_DIRS))
                 or tok_clean in STANDARD_FILES

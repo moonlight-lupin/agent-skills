@@ -5,7 +5,7 @@
 > §6's confirm-round text now points at the shared confirm-round protocol
 > that the review-commit stage owns. Session records referenced below stay in
 > the source archive at
-> `~/.hermes/skills/.curator_backups/assay-consolidation-2026-10-19/software-development/batched-tdd-opus-review/references/`;
+> `~/.hermes/skills/.curator_backups/dev-pipeline-consolidation-2026-10-19/software-development/batched-tdd-opus-review/references/`;
 > paths written as `references/<file>.md` resolve inside the test-evals skill.
 > Model pins live ONLY in the lanes config (`orchestrator/config/lanes.default.toml`,
 > plus a machine override) — role and rule text in `orchestrator/references/lanes.md`.

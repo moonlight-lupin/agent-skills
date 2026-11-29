@@ -73,7 +73,7 @@ do not guess paths. Inline tables are addressed deepest
 
 ## Write rules
 
-- Machine scope writes the ACTIVE machine override: `$DEV_ASSAY_LANES`
+- Machine scope writes the ACTIVE machine override: `$ASSAY_LANES`
   if set, else the first of `$HOME/.hermes/assay/lanes.toml` and
   `$HOME/.config/assay/lanes.toml` that exists (else the first).
   A not-yet-created target is a legal first-time setup.

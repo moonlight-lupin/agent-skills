@@ -11,7 +11,7 @@ independent from the five-plugin P0 integration PR.
 - Runs the existing create-gate test matrix through repository CI.
 - Unit-tests paired, tier-stratified outcome aggregation and bad-input rejection.
 - Provides an offline analyzer for two real executions of **the same task**:
-  one baseline single-agent run, and one Assay run.
+  one baseline single-agent run, and one assay run.
 
 No actual Hermes/CLI agent was executed by the analyzer. The analytics tests
 use synthetic cases strictly to validate calculations, **not** as evidence

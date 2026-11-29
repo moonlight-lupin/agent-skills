@@ -70,6 +70,9 @@ STANDARDS_CANDIDATES = [
     "docs/repo-context.md",
 ]
 STAMP_MARK = "assay repo-context survey stamp:"
+# Docs surveyed before the 0.8.0 rename carry the old mark; keep re-verdict working.
+LEGACY_STAMP_MARK = "dev-pipeline repo-context survey stamp:"
+ACCEPTED_STAMP_MARKS = (STAMP_MARK, LEGACY_STAMP_MARK)
 CI_TEST_PATTERNS = [
     r"\bpytest\b",
     r"\bnpm test\b",
@@ -323,14 +326,15 @@ def _find_doc(repo: Path, doc: Path | None) -> Path | None:
     candidates = [doc] if doc is not None else [repo / c for c in STANDARDS_CANDIDATES]
     for candidate in candidates:
         if candidate and candidate.is_file():
-            if STAMP_MARK in candidate.read_text(encoding="utf-8", errors="replace"):
+            text = candidate.read_text(encoding="utf-8", errors="replace")
+            if any(m in text for m in ACCEPTED_STAMP_MARKS):
                 return candidate
     return None
 
 
 def _stamp_fields(text: str) -> dict[str, str] | None:
     for line in text.splitlines():
-        if STAMP_MARK in line and "survey_date=" in line and "det_hash=" in line:
+        if any(m in line for m in ACCEPTED_STAMP_MARKS) and "survey_date=" in line and "det_hash=" in line:
             rest = line.split("survey_date=", 1)[1]
             fields = dict(
                 part.split("=", 1) for part in ("survey_date=" + rest).split() if "=" in part

@@ -1,7 +1,7 @@
 {
   "schema": "btl-attest.v1",
   "file": "test_repo_context.py",
-  "sha256": "b3b564c89b5210271e32602b61b2839abdd52735654c949aef99e79051e8ca11",
-  "attestedAt": "2026-11-28T03:58:27+00:00",
-  "note": null
+  "sha256": "ddb5db9164eee7add991e46cab6163dbfc50216c89e54169fcbe8536dd710501",
+  "attestedAt": "2026-11-29T06:00:00+00:00",
+  "note": "0.8.0 rename sweep (docstring/path labels only; assertions unchanged). The pre-rename record (b3b564...) was already stale on main; this record re-attests the current file."
 }

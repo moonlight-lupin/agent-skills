@@ -1,4 +1,4 @@
-"""RED tests for the lanes setup subcommand (assay 0.7.0, Task 1).
+"""RED tests for the lanes setup subcommand (0.8.0-previous release as dev-pipeline, Task 1).
 
 Seam: the lanes script's CLI (skills/orchestrator/scripts/lanes.py), driven as
 a subprocess against a tmp HOME and a fixture defaults file -- the only public
@@ -133,7 +133,7 @@ def run_lanes(*args: str, home: Path | None = None, timeout: float = 120, env_ex
         "PATH": __import__("os").environ.get("PATH", "/usr/bin:/bin"),
     }
     env.pop("HERMES_HOME", None)                  # no profile leakage into the engine
-    env.pop("DEV_ASSAY_LANES", None)           # no machine config leakage either
+    env.pop("ASSAY_LANES", None)           # no machine config leakage either
     if home is not None:
         env["HOME"] = str(home)
     env.update(env_extra or {})
@@ -468,7 +468,7 @@ def test_r3_env_var_new_file_first_time_setup(_FIXTURES, tmp_path):
     env_file = tmp_path / "brand-new" / "lanes.toml"
     proc = run_lanes("--defaults", str(_FX_STATE["defaults"]), "setup",
                      "--set", "roles.coder=claude", home=home,
-                     env_extra={"DEV_ASSAY_LANES": str(env_file)})
+                     env_extra={"ASSAY_LANES": str(env_file)})
     assert proc.returncode == 0, proc.stderr
     assert env_file.exists()
 
@@ -523,7 +523,7 @@ def test_gate_project_write_and_check_on_missing_env_target(_FIXTURES, tmp_path)
     home = make_home(tmp_path)
     repo = tmp_path / "proj"
     repo.mkdir(parents=True)
-    env_extra = {"DEV_ASSAY_LANES": str(tmp_path / "nowhere" / "lanes.toml")}
+    env_extra = {"ASSAY_LANES": str(tmp_path / "nowhere" / "lanes.toml")}
     proc = run_lanes("--defaults", str(_FX_STATE["defaults"]), "setup", "--project",
                      "--repo", str(repo), "--set", "lanes.claude.model=x",
                      home=home, env_extra=env_extra)
@@ -627,7 +627,7 @@ def test_gate_check_roundtrip_on_missing_env_target(_FIXTURES, tmp_path):
     home = make_home(tmp_path)
     proc = run_lanes("--defaults", str(_FX_STATE["defaults"]), "setup", "--check",
                      "--set", "roles.coder=controller", home=home,
-                     env_extra={"DEV_ASSAY_LANES": str(tmp_path / "not-yet" / "lanes.toml")})
+                     env_extra={"ASSAY_LANES": str(tmp_path / "not-yet" / "lanes.toml")})
     assert proc.returncode == 0, proc.stderr  # spec: a no-override check is a report, exit 0
     body = out_json(proc)
     assert body["doctor"]["schema"] == "assay-lanes.v1"

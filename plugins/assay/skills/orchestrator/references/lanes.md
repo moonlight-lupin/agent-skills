@@ -12,7 +12,7 @@ When a pin changes, edit your override TOML only.
 
 - Bundled default: `skills/orchestrator/config/lanes.default.toml`
   (schema `assay-lanes.v1`).
-- Env override: `$DEV_ASSAY_LANES` REPLACES the machine files when set.
+- Env override: `$ASSAY_LANES` REPLACES the machine files when set.
 - Otherwise the FIRST existing machine file is used — `~/.hermes/assay/
   lanes.toml` and `~/.config/assay/lanes.toml` are alternatives, not
   layers.

@@ -41,12 +41,12 @@ ROLES = ("coder", "reviewer")
 # Model fallback per arm family, from the environment ONLY. The lanes TOML
 # (skills/orchestrator/config/lanes.default.toml, overridden per machine) is
 # the single source for model pins; this harness carries none. Pass --model,
-# or set DEV_ASSAY_ARM_MODEL_<FAMILY>; without either, dispatch errors
+# or set ASSAY_ARM_MODEL_<FAMILY>; without either, dispatch errors
 # instead of guessing a pin.
 DEFAULT_MODEL_ENV_KEYS = {
-    "claude": "DEV_ASSAY_ARM_MODEL_CLAUDE",
-    "codex": "DEV_ASSAY_ARM_MODEL_CODEX",
-    "muse": "DEV_ASSAY_ARM_MODEL_MUSE",
+    "claude": "ASSAY_ARM_MODEL_CLAUDE",
+    "codex": "ASSAY_ARM_MODEL_CODEX",
+    "muse": "ASSAY_ARM_MODEL_MUSE",
 }
 
 # Provider-routing / model-selection env keys stripped from reviewer (gate)
