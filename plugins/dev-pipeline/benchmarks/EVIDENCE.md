@@ -22,10 +22,10 @@ Method notes live in `compare_runs.py` (offline analyzer) and the
 
 | Pair (task) | Coder (both arms) | Seen suite | Held-out | Blind /30 | Winner |
 |---|---|---|---|---|---|
-| qrun — job-queue CLI (T2) | codex gpt-6-sol | 15/15 both | 8/8 both | 25 vs 22 | pipeline |
-| snip — snippet tool (T2) | cursor grok-4.7-high | 17/17 both | 9/9 both | 27 vs 24 | pipeline |
-| graf — graph CLI (T2) | cursor grok-4.7-high | 20/20 both | 9/9 both | 29 vs 26 | pipeline |
-| pkgq — release ledger (T3, 4 modules) | codex gpt-6-sol | 24/24 both | 9/9 both | 29 vs 28 | pipeline |
+| qrun — job-queue CLI (T2) | codex lane | 15/15 both | 8/8 both | 25 vs 22 | pipeline |
+| snip — snippet tool (T2) | cursor lane | 17/17 both | 9/9 both | 27 vs 24 | pipeline |
+| graf — graph CLI (T2) | cursor lane | 20/20 both | 9/9 both | 29 vs 26 | pipeline |
+| pkgq — release ledger (T3, 4 modules) | codex lane | 24/24 both | 9/9 both | 29 vs 28 | pipeline |
 
 **4/4 blind wins for the reviewed pipeline.** All suites were passed by
 both arms when they reached delivery.
