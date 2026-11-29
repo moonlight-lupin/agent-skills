@@ -24,16 +24,18 @@ Renamed the plugin and every operator-visible surface:
   `assay` toolset; inventory sentinel
   `__DEV_PIPELINE_INVENTORY_END__` → `__ASSAY_INVENTORY_END__`
 - evidence schema `dev-pipeline-engineering.v1` → `assay-engineering.v1`
-  (stored evidence re-records on the next run) and repo-context stamp
-  mark text updated — existing survey docs stamped by the old plugin
-  read as bootstrap-needed until re-surveyed
+  (stored evidence re-records on the next run)
+- repo-context stamp text updated; the inventory accepts the pre-rename
+  mark for re-verdict, so existing stamped docs keep working
 - cache dir `.cache/dev-pipeline` → `.cache/assay`; the
   `~/.config/dev-pipeline` role root default moved to `~/.config/assay`
 
-No code behavior changes. Operators re-enable the plugin as `assay`.
+No code behavior changes beyond the renamed identifiers. Operators
+re-enable the plugin as `assay`.
 
 ---
 
+## 0.7.0 — setup-lanes: coder configuration and reviewer lanes as a first-class flow
 
 New `setup-lanes` skill (eleventh bundled skill) with a deterministic writer:
 - `skills/orchestrator/scripts/lanes.py` gains the `setup` subcommand — quick
@@ -51,6 +53,7 @@ New `setup-lanes` skill (eleventh bundled skill) with a deterministic writer:
 - The skill carries the interview judgment (one pass, three questions),
   maps answers to flags, and reports the effective roles table.
 
+## 0.6.1 — repo-context and the pstack principle adoptions
 
 New `repo-context` skill (tenth bundled skill) with a deterministic engine:
 - `skills/repo-context/scripts/inventory.py` — a read-only, stdlib-only survey
@@ -98,6 +101,7 @@ Registration: bundle tuple 9 → 10 with all four count-pin sites updated; the
 8 KB cap now covers repo-context; grep contracts pin the routing, the gate
 check, the engine citations, and the two new references.
 
+## 0.6.0 — coding-capability upgrades
 
 Always-loaded text shrink (rules moved, none dropped):
 - `build` SKILL.md 19.6 KB → 8.0 KB (cap 8.192): implementation doctrine, adjacent-work pointers, model pins, the full Red Flags compliance checklist, fix-loop + RED-test contract, and continuous-execution wording now live in `references/build-doctrine.md`; ledger curation + usage rules in `references/ledger-orchestration-adaptation.md`.
@@ -116,19 +120,23 @@ review-commit: CI watch-and-fix loop + PR hygiene:
 
 Verification: `pytest plugins/dev-pipeline/tests/ -q` green; secrets grep clean; forbidden-identity scan clean.
 
+# Changelog
 
+## 0.5.0 — discoverability and unattended execution
 
 - **Behavior change, in plain words:** the pipeline no longer stops at stage handoffs to ask "shall I proceed?". After a spec or plan is saved, the session states the saved path and continues. Optional extras run (or stay skipped) without a prompt: the S2/S3 Goldfish spec review now runs after the approved plan; ticket slicing runs only when the user already asked for tickets. The session stops **only at an important fork** — a public-contract change, a trust/auth/money/privacy/irreversible-data boundary, an expensive-to-reverse architecture choice, a relaxed constraint, or a ship-gate choice with residual risk (spent budget with open blockers, merge to the default branch, tag, live deploy). The authoritative definition, including what is explicitly *not* a fork, lives in `skills/orchestrator/references/unattended.md`; every stage skill points there. Pushing the feature branch and opening a draft PR after a SHIP review is not a fork and proceeds without asking; merging, tagging and live deploy stay forks. A new fork that surfaces mid-pipeline stops the session with one numbered question and a recommended answer, then continues.
 - **Discoverability:** registered plugin skills are not listed in Hermes' available-skills index, so a plain "build X" never reached the orchestrator. When the host exposes `ctx.register_system_prompt_section`, `register()` now adds a short system-prompt hint (well under the API's `max_chars`, ~300 characters, no pipeline detail, no risk table, no model names) telling Hermes to load `skill_view("dev-pipeline:orchestrator")` for build/implement/add/fix/debug/review asks that do not name a phase. The registration is guarded on `callable(ctx.register_system_prompt_section)` — exactly like the existing `register_tool` guard — so older Hermes without the API still loads the plugin. New fake-`ctx` tests cover registration, absence tolerance, an error not breaking plugin load, and the no-model-pins/no-pipeline-detail contract (`tests/test_system_prompt_section.py`).
 - `grill` remains the place that collects foreseeable important forks; its when-to-use now states S2/S3 fuzzy plans and ambiguous S1 asks, and that the session does not proceed to spec while known important forks are open. Spec, test-evals, build and review-commit drop their handoff questions and point at the fork rule.
 - Skill metadata bumps (always-loaded contract text changed): orchestrator 2.2.0, grill 1.2.0, spec 2.2.0, test-evals 2.1.0, build 2.2.0, review-commit 2.3.0. Create-gate behavior, review budgets, risk routing and the three-reviewer live-deploy gate are unchanged.
 
+## 0.4.3 — lane source of truth and safe git
 
 - The lanes TOML is the single source for model names, CLI binaries, and invocation flags. `references/lanes.md` now carries lane roles, rules, and the degrade policy only — the dated model-pin table is gone (it had drifted from the shipped default).
 - New `tests/test_lane_pins.py`: the default config must declare all four CLI families (Claude Code, Cursor, Codex, Muse); lane Markdown must be free of dated pin tables, literal `--model <id>` commands, and versioned pin ids; no command block under the plugin may run `git add -A` (stage explicit paths; `git status --short` and a secrets scan before every commit — the antipattern warnings stay, the instructional blocks are gone).
 - Lesson dispatch examples now use env vars for model ids; pin-drift lessons point at the config instead of remembered tier labels.
 - Version-pointer prose updated wherever it claimed `lanes.md` held the pins.
 
+## 0.4.2 — public hygiene, link integrity, create-gate doc trim
 
 - Scrubbed private project identities and operator initials from all prose: case-study citations genericised or dropped; those sessions are described without project names (the identity term list is a local denylist outside the public tree; the test skips identity screening where the denylist is absent).
 - Fixed or removed every dangling in-plugin citation; Goldfish persona/standard paths now point at the bundled files (`goldfish/personas/…`, `goldfish/standards/…`).
@@ -136,14 +144,17 @@ Verification: `pytest plugins/dev-pipeline/tests/ -q` green; secrets grep clean;
 - Trimmed the create-gate module docstring (~9.4 KB → ~3.3 KB): gated scope, one-flag-one-create, existence-check contract, batch rules, fail-closed behavior and the two accepted risks remain; walker history already lives in CHANGELOG. Hook logic unchanged.
 - README and repo tree labels now say eight bundled skills (six stage skills plus briefs and review-lessons). Removed `plugins/lumen/tests/test_adapters_contract.py.attest`.
 
+## 0.4.1 — gate hardening from the full-plugin review (r2)
 
 - Untrusted lane config: a repository-provided `.dev-pipeline/lanes.toml` can no longer define routes, providers or executable commands, nor touch the claude_code harness table (binary, binary_args, permission_mode, tool lists) or per-lane argv template keys (model_args, effort_args); its only surface is per-lane model and effort labels on trusted lanes (family is trusted-only: it feeds the family-independence check for review seats). `validate_extra_args` denies permission/sandbox bypass flag variants (`--permission-mode bypassPermissions`, `--sandbox danger-full-access`).
 - Engineering evidence: degraded terminal envelopes never classify a capability as missing (no installs inside degraded backends); the gate refuses to run when the operator config is unreachable instead of falling back to diff-only; FINDINGS exit codes corrected against probed behavior (go vet/test 1, clippy/cargo-test 101, npm 1); non-string terminal `output` fails closed; JS checks fall back from the project-local binary to PATH; discover reports language-detection failure instead of a silent None; doctor fully covered by tests.
 
+## 0.4.0 — engineering capability management
 
 - Native capability inventory across coding CLIs, language toolchains, LSP, scanners and isolation. Explicit allowlist for fixed install recipes, version and auth status probes, read-only AST search, bounded terminal-backed checks, profile-scoped commit-specific evidence and engineering gate. Existing lane resolver remains authoritative. Operator controls network, project execution and required checks.
 - Integrate evidence collection with orchestration, build and review; preserve existing reviewer gates. Doctor invokes the existing lane resolver in the active backend. Detect and install official Bubblewrap and Advanced Delegation plugins when allowlisted. No unapproved installs or host-side execution.
 
+## 0.3.2
 
 Reconcile the two dev-pipeline lines: land the briefs/lanes/review-budget
 work (stamped briefs, case tables, orchestrator lanes config, review budget)
@@ -151,6 +162,7 @@ together with the CLI arm runner and its verdict/dispatch gating, and carry the
 live-only confirm-round rule (freeze the tracked tree between dispatch and read
 verdicts). Published plugin version is 0.3.2.
 
+## v0.3.1 — counted rounds, stamped briefs, case tables
 
 **Why:** on one project (Nov 2026) a v0.3.0 three-reviewer gate ran 15 fix
 rounds (D through P) and 8 re-close rounds in an evening. The protocol allows
@@ -201,6 +213,7 @@ one fix round and one re-gate. The rules were there; nothing counted the rounds.
   test pins 0.3.1.
 - Plugin version 0.3.1. Skill metadata: review-commit 2.2.0, briefs 1.0.0.
   No hook logic changes beyond the bundled-skill list.
+## Unreleased — CLI arm runner
 
 - New tool `tools/run_arm.py`: wraps exactly one bounded CLI arm dispatch
   (claude / codex / muse) and writes a machine-readable run record (JSON) plus
@@ -220,6 +233,7 @@ one fix round and one re-gate. The rules were there; nothing counted the rounds.
   (never `&` in a foreground call), one absolute log path per concurrent
   dispatch, and route isolation for gate claude reviews.
 
+## v0.3.0 — risk-first routing
 
 - Separate **complexity S0–S3** (planning/decomposition) from **risk R0–R3**
   (review depth). `skills/orchestrator/references/risk-routing.md` is the
@@ -238,6 +252,7 @@ one fix round and one re-gate. The rules were there; nothing counted the rounds.
   spec/build/review-commit 2.1.0, grill 1.1.0 (the routing contract is a
   minor release for each stage; the plugin release is 0.3.0).
 
+## v0.2.3 — coding principles woven in
 
 Adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills)
 (MIT): think before coding, simplicity first, surgical changes, goal-driven
@@ -266,6 +281,7 @@ execution. Woven in, not installed alongside: one home, pointers everywhere else
   (test-evals, the TDD reference, build doctrine, the implementer template).
 - Plugin version 0.2.3. No hook changes.
 
+## v0.2.2 — hygiene after v0.2.1
 
 - **Goldfish model pin moved into `lanes.md`.** v0.2.1 pinned the Goldfish
   children (`glm-5.3` on `ollama-cloud`) inside `goldfish-spec-review.md`,
@@ -281,6 +297,7 @@ execution. Woven in, not installed alongside: one home, pointers everywhere else
 - **No cache folders in the zip** (`__pycache__`, `.pytest_cache`).
 - Plugin version 0.2.2. No skill-behavior or hook changes.
 
+## v0.2.1 — three-reviewer gate fix round (pre-install)
 
 All fixes are mechanical wording edits applied by the orchestrator after the
 v0.2.0 three-reviewer gate (Codex REVISE, Opus APPROVE WITH FIXES, Muse
@@ -316,11 +333,13 @@ map (`FIXES.md`) is kept with the dev notes, outside the package (v0.2.2).
   by test_prefixed_plugin_skill_names_pass_without_flag (RESOLVED WITHOUT
   CHANGE, Opus-17b).
 
+## v0.2.0 — slimmed pipeline, bounded review loops
 
 **Why:** review loops were running to R10+. Several v0.1.x rules stacked to
 keep them open (details at the end of
 `skills/review-commit/references/confirm-round-protocol.md`).
 
+### Review loops (the R10+ fix)
 - Confirm rounds now review the **fix diff only**, not a fresh full-state diff
   each round. Issues in untouched code are `OUT-OF-SCOPE-N`: deferred, not looped
   on (a reproduced BLOCKING is the exception).
@@ -344,12 +363,14 @@ keep them open (details at the end of
   orchestrator directly, and it has to say so. The old "never hand-code, not
   even one line" rule is gone.
 
+### Size tiers (new)
 - `skills/orchestrator/references/size-tiers.md`: T0 Trivial / T1 Small /
   T2 Standard / T3 High-stakes. Each tier sets which stages run, how many
   reviewers, the per-task review depth (none / one combined reviewer / two
   separate reviewers), the converge cap and the confirm-round budget. The tier
   is stated up front and can only go up silently, never down.
 
+### Contradictions fixed
 - **Model pins:** a single home in `skills/orchestrator/references/lanes.md`.
   Stage files name lanes, not models. The old files disagreed (cursor-grok
   4.5 / 4.6 / 4.7, GPT-5.6 vs gpt-6-sol). The outside `model-routing` skill is
@@ -370,6 +391,7 @@ keep them open (details at the end of
 - `workflow-steps.md` Step 6 told reviewers to read the whole codebase. It now
   uses the diff, like the rest of the loop.
 
+### review-commit split
 - `review-commit` keeps the process: `SKILL.md`, `confirm-round-protocol.md`,
   `two-axis-single-pass.md`, `workflow-steps.md`, `spec-convergence.md`, and
   the new `reviewer-dispatch.md` (CLI mechanics) and `release-hygiene.md`.
@@ -383,12 +405,14 @@ keep them open (details at the end of
   Also deleted: `retired-red-flags-archive.md` and
   `retired-skill-md-2026-10-archive/`.
 
+### Packaging
 - `plugin.yaml` description cut from ~460 words to one sentence. The old text
   is under v0.1.8 below.
 - The hook registers `review-lessons` as a bundled skill. Tests are updated
   (six → seven pinned names). The hook logic is unchanged.
 - No `__pycache__` / `.pytest_cache` in the package.
 
+## v0.1.8 and earlier
 
 Original `plugin.yaml` description, kept verbatim:
 
