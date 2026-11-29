@@ -154,6 +154,62 @@ def test_bare_machine_falls_back_to_controller_and_asks_for_review_seats(env):
     assert out["verdict"] == "ASK-USER" and code == 3
 
 
+def test_controller_coding_strips_claude_code_worker_lanes_and_notes_it(env):
+    # Under coding=controller worker roles drop via=claude-code lanes (the
+    # blind `claude -p` machinery belongs to the claude-code runner). The
+    # keys make glm genuinely available, so WITHOUT the strip glm wins both
+    # roles and the test fails; the resolve output names every dropped pair.
+    cfg = ladder(env) + ('\n[harness]\ncoding = "controller"\n[roles]\n'
+                         'architect = ["glm", "controller"]\ntest_writer = ["controller"]\n'
+                         'coder = ["glm", "controller"]\nreviewers = ["cur"]\n')
+    code, out, _ = run(env, "resolve", "--tier", "T1", cfg=cfg, extra_env=KEYS)
+    assert out["roles"]["architect"]["lane"] == "controller"
+    assert out["roles"]["coder"]["lane"] == "controller"
+    note = next(n for n in out["notes"] if n.startswith("coding=controller"))
+    assert "architect: glm" in note and "coder: glm" in note and "test_writer" not in note
+
+
+def test_controller_coding_strip_leaves_role_empty_failure_note_first(env):
+    # No controller fallback: the strip empties a required role. The role's
+    # own failure note comes first; the strip note rides after it as the
+    # cause, and the resolver's verdict machinery is unchanged.
+    cfg = ladder(env) + '\n[harness]\ncoding = "controller"\n[roles]\narchitect = ["glm"]\ncoder = ["glm"]\nreviewers = ["cur"]\n'
+    code, out, _ = run(env, "resolve", "--tier", "T1", cfg=cfg, extra_env=KEYS)
+    assert out["roles"]["architect"] is None and out["verdict"] == "NO-LANE"
+    assert code == 2
+    note = next(n for n in out["notes"] if n.startswith("coding=controller"))
+    assert "architect: glm" in note and "coder: glm" in note
+    assert out["notes"].index(note) > out["notes"].index("architect: no lane in roles.architect can run here")
+
+
+def test_controller_coding_strips_the_optional_goldfish_lane(env):
+    # Goldfish is optional: the strip may leave it empty. That must not
+    # block the round (no lane in an optional role just notes it).
+    cfg = (ladder(env) + '\n[harness]\ncoding = "controller"\n[roles]\n'
+           'architect = ["glm", "controller"]\ntest_writer = ["glm", "controller"]\n'
+           'coder = ["controller"]\ngoldfish = ["glm"]\nreviewers = ["cur"]\n')
+    code, out, _ = run(env, "resolve", "--tier", "T1", cfg=cfg, extra_env=KEYS)
+    assert out["roles"]["goldfish"] is None and code == 0
+    assert "goldfish: glm" in next(n for n in out["notes"] if n.startswith("coding=controller"))
+
+
+def test_controller_coding_still_seats_claude_code_reviewers(env):
+    # Review seats are exempt: a via=claude-code lane keeps its reviewer seat
+    # under controller coding.
+    cfg = (ladder(env) + '\n[harness]\ncoding = "controller"\n[roles]\n'
+           'coder = ["controller"]\nreviewers = ["glm", "cur"]\n')
+    code, out, _ = run(env, "resolve", "--tier", "T2", cfg=cfg, extra_env=KEYS)
+    assert out["roles"]["coder"]["lane"] == "controller"
+    assert [p["lane"] for p in out["panel"]] == ["glm", "cur"]
+    # The same claude-code lane is stripped from worker roles in this run's
+    # notes (the LADDER defaults list only glm/ds for architect, so the role
+    # even goes empty) — yet it keeps its reviewer seat above. That contrast
+    # is the exemption proof.
+    assert out["roles"]["architect"] is None
+    assert "architect: glm" in next(n for n in out["notes"]
+                                    if n.startswith("coding=controller"))
+
+
 def test_t0_needs_no_reviewers(env):
     code, out, _ = run(env, "resolve", "--tier", "T0", cfg=NONE_INSTALLED)
     assert code == 0 and out["panel"] == [] and out["verdict"] == "OK"
