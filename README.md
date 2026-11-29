@@ -54,7 +54,7 @@ agent_skills/
 │   └── disk-triage/                  ← triage survey → safe/ask buckets → execute → verify delta (renamed from disk-cleanup — bundled Hermes plugin now owns that name)
 └── plugins/                          ← installable Hermes Agent plugins
     ├── skill-retrieval/              ← BM25 retrieval that injects the top-K relevant skills per turn
-    ├── assay/          ← eleven bundled skills (orchestrator/grill/spec/test-evals/build/review-commit + briefs/review-lessons/debug/repo-context/setup-lanes) with a pre_tool_call create-gate hook with a pre_tool_call create-gate hook
+    ├── assay/          ← eleven bundled skills (orchestrator/grill/spec/test-evals/build/review-commit + briefs/review-lessons/debug/repo-context/setup-lanes) with a pre_tool_call create-gate hook
     ├── skill-governance/          ← skill provenance + drift acks + advisory contrastive probes behind one composed hook surface (successor to the retired skill-manifest + contrastive-advisor plugins)
     └── lumen/                     ← LLM wiki plugin: methodology + memory-fed curator
 ```
@@ -135,7 +135,7 @@ Install by copying or symlinking `plugins/lumen/` into `~/.hermes/plugins/` (or 
 
 ### assay
 
-A Hermes plugin that guards skill creation and carries the development pipeline as six bundled stage skills (`assay:orchestrator` → `assay:grill` → `assay:spec` → `assay:test-evals` → `assay:build` → `assay:review-commit`) plus `briefs` and a `review-lessons` library. A `pre_tool_call` gate blocks bare-name creation of new software-development skills unless a single-use `.allow-create` flag is consumed — the loop concepts that used to live in a standalone build-review-loop skill now ship as these bundled skills.
+A Hermes plugin that guards skill creation and carries the development pipeline as six bundled stage skills (`assay:orchestrator` → `assay:grill` → `assay:spec` → `assay:test-evals` → `assay:build` → `assay:review-commit`) plus `assay:briefs`, `assay:review-lessons`, `assay:debug`, `assay:repo-context`, and `assay:setup-lanes`. A `pre_tool_call` gate blocks bare-name creation of new software-development skills unless a single-use `.allow-create` flag is consumed — the loop concepts that used to live in a standalone build-review-loop skill now ship as these bundled skills.
 
 Install by copying or symlinking `plugins/assay/` into `~/.hermes/plugins/` (or your profile's `plugins/`), then restart the gateway. Tests: `python3 -m pytest plugins/assay/tests/`.
 
