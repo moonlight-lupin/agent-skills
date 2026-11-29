@@ -7,7 +7,7 @@ metadata:
   author: moonlight-lupin
   platforms: [linux, macos, windows]
   hermes:
-    tags: [evaluation, benchmark, dev-pipeline, ab-testing]
+    tags: [evaluation, benchmark, assay, ab-testing]
     related_skills: [agent-skills-repo-maintenance, model-compare]
 ---
 
@@ -17,21 +17,21 @@ metadata:
 
 Answers "does tiered pipeline processing justify its cost" with matched task
 pairs: a single-agent baseline arm versus a pipeline arm (tier flow per the
-dev-pipeline size-tiers), on identical pinned trees with identical up-front
+assay size-tiers), on identical pinned trees with identical up-front
 acceptance suites. Cost side (elapsed, tokens, review rounds) is measured
 directly; quality side comes from the acceptance suite plus a blinded,
 severity-weighted defect scorer. Analyzer:
-`plugins/dev-pipeline/benchmarks/compare_runs.py` in the agent-skills mirror
+`plugins/assay/benchmarks/compare_runs.py` in the agent-skills mirror
 (schema: task_id, variant baseline/pipeline, tier T0-T3, elapsed_s, tokens,
 success, regressions, review_rounds).
 
 ## When to Use
 
-Load this skill when the user asks whether the dev-pipeline (or any staged
+Load this skill when the user asks whether the assay pipeline (or any staged
 agent workflow) is worth its cost — "run an A/B pilot", "empirically test
 whether T2/T3 justify their overhead", "evaluate the pipeline against a
 baseline" — or when asked to analyze results produced by
-`plugins/dev-pipeline/benchmarks/compare_runs.py`. Do not use for single-side
+`plugins/assay/benchmarks/compare_runs.py`. Do not use for single-side
 PR review (see agent-skills-repo-maintenance).
 
 ## Procedure
@@ -63,7 +63,7 @@ PR review (see agent-skills-repo-maintenance).
 3. **Fix one coder model for BOTH arms.** The experiment measures PROCESS, not
    model. Baseline = a single codex exec given TASK.md + suite, work
    autonomously, commit, print FINAL_STATUS. Pipeline arm = the tier's flow.
-4. **Tier flow menu (from the dev-pipeline size-tiers doc):**
+4. **Tier flow menu (from the assay size-tiers doc):**
    - T1: no grill/spec turn (acceptance criteria inline in the plan), one
      implementer batch, NO per-task review, Step A by the orchestrator, Step B
      one lane, confirm budget 1.
