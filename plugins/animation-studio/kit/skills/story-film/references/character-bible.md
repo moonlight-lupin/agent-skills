@@ -1,0 +1,103 @@
+# Character bible
+
+Everything downstream copies from these images, so spend the retries here, where they are
+cheap. Image model and edit model: see `fal-routing.md`.
+
+## 1. Anchor
+
+A short, fixed description. Write it once, paste it unchanged into every image and video
+prompt, and never paraphrase it: a paraphrase is a new character.
+
+```text
+ANCHOR — [codename]: [age range], [face shape], [eye shape and colour], [brows],
+[nose], [lips], [skin tone and marks: moles, scars, freckles and where],
+[hair colour, texture, length, parting], [build and posture], [signature wardrobe].
+```
+
+Keep it to what a camera sees. Marks with a location ("small mole under the left eye") are
+the cheapest identity lock there is, because they are easy to check in every clip.
+
+## 2. Hero still
+
+One neutral portrait per character: chest-up, eye level, soft even light, plain
+background, relaxed neutral face. Generate at 2K or above in the film's aspect ratio (the
+source series used 2048 × 1080 references). Generate a few, let the user choose one, and
+treat the chosen file as the single source of truth.
+
+### Skin in six layers
+
+"Realistic skin" as a phrase gives plastic. Describe skin the way a retoucher would, one
+layer at a time. The first five are permanent and go in the hero still; the sixth changes
+per scene.
+
+| Layer | What it fixes | Example wording |
+|---|---|---|
+| 1. Physical state | what the skin is doing | rested, dry indoor air, no makeup beyond tinted balm |
+| 2. Regional texture | texture differs by area | fine visible pores across nose and inner cheeks, smoother forehead, faint vertical lip lines, soft vellus hair along the jaw |
+| 3. Restrained imperfections | real faces are not clean | two small moles on the left cheek, a faint healed blemish near the chin, slight under-eye shadow; nothing dramatic |
+| 4. Highlight distribution | where light catches | soft sheen on the bridge of the nose, brow bone and cupid's bow; no highlight on the cheeks' lower half |
+| 5. Semi-matte finish | overall surface | natural semi-matte, not oily, not powdered, no airbrushed smoothness |
+| 6. Situational state | changes per scene | just exercised: flushed cheeks and ears, damp hairline, light sheen of sweat on forehead and upper lip |
+
+Add one line on tone variation, because uniform colour is the main tell: "forehead
+slightly paler, cheeks warmer and pinker, neck a shade cooler and less saturated".
+
+Layer 3 is where prompts go wrong: too much and the face looks diseased, and blemishes
+that are not fixed in place will wander between shots. Name few, place each one.
+
+## 3. Turnaround
+
+Make it by **editing the hero still** ("same person, same light, now three-quarter left /
+profile / full body standing"), not by generating from the anchor text. Text re-rolls
+produce a cousin, not the same person. Front, three-quarter, profile and one full-body
+view are enough. Skip the turnaround when every shot shows the character from the front or three-quarter. A single sheet image is convenient to look at; separate full-frame views
+give the video model more pixels per face, so keep those as the actual references.
+
+## 4. Emotion set
+
+For each emotion the shot table calls for, edit the hero still into a separate
+full-resolution still. Typical set: neutral, quiet happiness, sad, hurt but hiding it,
+angry, crying, surprised, afraid. Add story-specific ones ("pretending not to care").
+
+Write each as muscle and behaviour, not as a label:
+
+```text
+Same person as the reference image, same framing, light, hair and wardrobe. Change only
+the expression: [jaw set, lips pressed thin, brows drawn low and together, nostrils
+slightly flared, eyes fixed and narrowed, tendons visible in the neck].
+Keep every mark and mole exactly where it is.
+```
+
+Useful vocabulary:
+
+- **hurt, held in**: eyes drop, lower lip caught briefly between the teeth, a swallow, chin tightens
+- **anger**: masseter (jaw) muscle bunched, brows low, lips thin, neck tendons, stillness before the outburst
+- **shy or flustered**: eyes flick away then back, small involuntary half-smile suppressed, shoulders rise slightly
+- **relief**: shoulders drop, long exhale through the nose, eyes close for a beat
+- **fear**: eyes wider with visible upper sclera, lips parted, breath held, head pulled slightly back
+
+Check each emotion still against the hero still before approving it: same marks, same
+hairline, same eye spacing. Reject any that changed the face to get the expression.
+
+## 5. Using the bible per shot
+
+Video models take a limited number of references (see `fal-routing.md`), and every extra
+image dilutes the others. Per shot, per character, pass: the hero still or the best-angle
+turnaround view, plus the one or two emotion stills that shot needs. Not the whole set.
+Add the situational skin layer (layer 6) in the shot's keyframe prompt, never by changing
+the hero still.
+
+## 6. Lighting as an emotional control
+
+The source creator prompts lighting separately, per scene, to carry mood. Write a lighting
+block for each scene and reuse it word for word across that scene's keyframes:
+
+```text
+LIGHT — [scene name]: key [source, direction, quality: e.g. low window light from camera
+left, soft], fill [none / bounce from pale wall], practicals [candle at frame right],
+colour [warm key, cool shadows], contrast [faces half in shadow], time [late dusk].
+```
+
+Mood mapping that tends to work: isolation → single hard side key, deep shadow, cool;
+intimacy → low warm practicals, shallow depth of field; dread → top light, eyes in shadow;
+release → the scene's first frontal soft light.

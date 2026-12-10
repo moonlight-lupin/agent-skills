@@ -1,0 +1,30 @@
+name: animation-studio-guard
+version: 0.1.0
+manifest_version: 2
+description: >-
+  Hooks for the animation-studio plugin: points the model at the story-film skill,
+  refuses video requests that skip the keyframe or the four-block performance prompt,
+  asks the user before paid fal.ai calls, and keeps a ledger of them.
+author: moonlight-lupin
+license: MIT
+homepage: https://github.com/moonlight-lupin/agent-skills/tree/main/plugins/animation-studio
+tags: [video, animation, fal, guardrails]
+provides_hooks:
+  - pre_llm_call
+  - pre_tool_call
+  - post_tool_call
+requires_plugins:
+  - id: animation-studio
+config_schema:
+  nudge:
+    type: bool
+    default: true
+    description: Tell the model to load the story-film skill when a request looks like a narrative video project.
+  lint:
+    type: str
+    default: skill
+    description: "When to check video requests: skill (only after the story-film skill is loaded in the session), always, or off."
+  approve_spend:
+    type: bool
+    default: true
+    description: Ask the user before each fal.ai call that generates media.

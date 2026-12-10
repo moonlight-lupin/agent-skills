@@ -1,0 +1,138 @@
+# Performance prompt
+
+Generated acting fails in a predictable way: it performs the emotion at the audience.
+Faces go wide, gestures go big, people stare at the lens, and lines are delivered in
+clean turns that no real conversation has. The four blocks exist to prevent each of those.
+
+## Template
+
+```text
+CHARACTER AND EMOTIONAL CONTROL
+[Name A] is [reference label]. [ANCHOR A]. Wearing [wardrobe].
+[Name B] is [reference label]. [ANCHOR B]. Wearing [wardrobe].
+Emotion is shown through restraint, never display. [A] is [inner state], and it shows
+only as [two or three small physical behaviours]. [B] is [inner state], shown as [...].
+No exaggerated expressions, no theatrical gestures.
+
+PERFORMANCE RULES
+Nobody looks at the camera. Eyes move before the head does. Blinks are natural and
+irregular. Hands are occupied: [what each person's hands are doing]. Breathing is
+visible in the shoulders. Speech is conversational, slightly imperfect; [B] starts their
+line about 0.2 seconds before [A] has finished.
+
+CONTINUITY
+Same faces, age, hair, skin marks and wardrobe as the first frame and references for the
+whole clip. Same location and light: [LIGHT block in one line]. No new people or objects
+enter. No cuts.
+
+TIMED BEATS (total [N] s)
+0.0–1.5 s: [action]. Camera: [locked off / move and why].
+1.5–3.0 s: [action].
+3.0–5.5 s: [A] says, [delivery note]: "[line]"
+5.5–[N] s: [reaction, held]. Camera: [...].
+
+SOUND
+[Room tone and two or three sounds caused by visible actions. No music.]
+```
+
+## How to write each block
+
+**Emotional control.** Name the inner state once, then translate it into things a camera
+sees. A useful test: if the sentence could be a stage direction for a silent film actor
+in a close-up, keep it; if it is an adjective, replace it. Restraint behaviours: holding
+back tears (eyes glassy, rapid blinks, look up and away), swallowing, a breath taken and
+held, jaw working, a half-started word abandoned, looking away at the moment of
+greatest feeling.
+
+**Performance rules.** These are the same in most shots; keep a project-wide copy and
+adjust the hands line and the overlap line per shot. The 0.1–0.3 second overlap or delay
+between speakers is what makes dialogue sound like two people instead of two recordings.
+
+**Continuity.** Restate everything in absolute terms. The model has not seen the previous
+shot; "same as before" means nothing to it.
+
+**Timed beats.** One continuous action, divided into three to six beats. Give each beat a
+time range, and put the line of dialogue in its own beat with a delivery note. Leave the
+last one to two seconds for a held reaction with no new action: the held look after the
+line is usually the strongest moment, and it gives the editor a clean cut point. Keep
+clips to roughly 4–10 seconds; longer timelines are followed less faithfully.
+
+## Dialogue
+
+- Keep lines short: at natural pace about 2.5 words per second, so a 3-second beat holds
+  7 words. Fewer is better. Most shots should have none.
+- Write hesitation into the text itself: "I— I don't need help from you." A stutter
+  described in a note is often ignored; one written into the line is spoken.
+- Give delivery as behaviour: "quietly, not meeting his eyes", not "sadly".
+- Only write lines for an endpoint that generates speech (see `fal-routing.md`). On a
+  silent endpoint, describe the mouth movement only if the shot needs it and add the
+  voice afterwards with a lip-sync or dubbing model.
+- For a consistent voice across shots, pass a short reference audio clip of the
+  character's voice where the endpoint accepts one; otherwise expect the voice to vary
+  and plan to replace dialogue in post.
+
+## Reference labels differ by model
+
+The prompt must refer to references the way the endpoint expects. Check the schema's
+field descriptions. On 2026-12-10: MiniMax H3 routes use `Image 1`, `Video 1`, `Audio 1`
+by position in each list; Seedance routes use `@Image1`, `@Video1`, `@Audio1`.
+Write "[Name A] is Image 2" (or "@Image2") in block 1 so every later mention of the name
+resolves to that face.
+
+## Prompt rewriting
+
+Some endpoints rewrite the prompt before generating (H3 routes require a
+`prompt_expansion_mode`). A rewrite can loosen a hand-timed timeline. For timed
+performance prompts, try the mode that disables or minimises rewriting first, compare one
+shot against the default, and keep whichever follows the beats better. This is a
+judgement from how the parameter is described, not a measured result.
+
+## Worked example
+
+Two original characters at a fencing academy. Shot 14: after a bout in which he pulled
+her back from a fall, he tells her to be careful; she is flustered and covers it.
+
+```text
+CHARACTER AND EMOTIONAL CONTROL
+Mara is Image 2. Early twenties, narrow face, grey-green eyes, straight dark brows, small
+mole under the left eye, ash-blonde hair tied back with loose strands at the temples,
+slight build, very upright posture. White fencing jacket unzipped at the collar.
+Idris is Image 4. Early twenties, broad face, dark brown eyes, short black curls, faint
+scar through the right eyebrow, tall, relaxed shoulders. Same fencing whites, mask under
+his arm.
+Emotion is shown through restraint, never display. Mara is flustered and grateful and
+refuses to show either: it appears only as eyes that will not stay on his face, a
+swallow before she speaks, and colour in her cheeks from exertion. Idris is concerned and
+slightly amused, shown as a steady look and the smallest lift at one corner of the mouth.
+No exaggerated expressions, no theatrical gestures.
+
+PERFORMANCE RULES
+Nobody looks at the camera. Eyes move before the head does. Blinks are natural and
+irregular. Mara's hands are busy unfastening her glove; Idris holds his mask against his
+hip. Both are still breathing hard, visible in the shoulders. Speech is conversational
+and imperfect; Mara begins her reply about 0.2 seconds before Idris has finished.
+
+CONTINUITY
+Same faces, age, hair, marks and fencing whites as the first frame and references
+throughout. Same training hall: tall arched windows camera left, late-afternoon light,
+warm key from the windows, cool shadow on the right, dust in the air. Skin flushed and
+slightly damp at the hairline on both. No one else enters. No cuts.
+
+TIMED BEATS (total 9 s)
+0.0–1.5 s: Mara, in the foreground, tugs at her glove strap, eyes down. Idris steps into
+the background, soft focus. Camera: locked off, medium close on Mara, 85 mm.
+1.5–4.0 s: Focus pulls slowly to Idris as he says, low and even: "You shouldn't have
+lunged like that."
+3.8–6.5 s: Focus returns to Mara. She glances up at him, away, swallows, and says,
+quickly, not meeting his eyes: "I— I don't need lessons from you."
+6.5–9.0 s: She looks back down at the glove. Her mouth tightens against a smile she
+does not allow. Idris, soft in the background, watches her a moment longer. Hold.
+
+SOUND
+Large empty hall, faint reverb. Glove strap, breathing, a distant door. No music.
+```
+
+Notes on why it works: the line overlap is in the timestamps (3.8 s starts before 4.0 s
+ends); the stutter is written into the line; the last 2.5 seconds are a held reaction;
+the only camera idea is one focus pull out and back, which the first and last frames can
+pin down.

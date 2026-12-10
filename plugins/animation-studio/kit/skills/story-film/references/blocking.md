@@ -1,0 +1,101 @@
+# Blocking and keyframes
+
+The aim is to know what each shot looks like before paying for motion. A layout frame
+fixes where everyone stands, where the camera is, and what is in focus. A keyframe turns
+that layout into the real first frame. The video model then only has to add movement.
+
+## Route A — Blender graybox ("white model")
+
+Use when the `blender` MCP tools are offered (Blender is installed, open, and its MCP
+add-on is connected) or `blender` runs from the command line (`blender -b -P script.py`
+runs a Python script without opening the window).
+
+With the MCP tools: call `get_scene_info` first, build with `execute_blender_code`
+(Python using `bpy`; keep each call small, one step at a time), and look at the result
+with `get_viewport_screenshot` after every step. Each Blender tool call asks the user
+to approve, because it runs code inside their Blender.
+
+1. Build the set from primitives at real-world scale: floor, walls, key furniture, doors,
+   windows. Untextured, one pale material. Real scale matters because lens and distance
+   then behave like a real camera's.
+2. Place a mannequin per character (a simple rigged figure or capsule at the right
+   height), posed roughly for the shot. Give each a flat distinct colour so the image
+   model can be told "the blue figure is Image 2".
+3. Add one camera per shot. Set focal length deliberately: 24–35 mm for wides, 50 mm for
+   two-shots, 85 mm and above for close-ups. Name the cameras by shot number.
+4. Render per shot: a still at the film's aspect ratio, and for any shot with a camera
+   move, a 3–6 second low-sample playblast of that move.
+5. Show the stills to the user as a storyboard. Fixing a composition here is free.
+
+One set model serves every shot in that location, which is also what keeps the room the
+same from shot to shot. Save the `.blend` under `_workings/blocking/`.
+
+An agent can write these scenes from the story description, but it places things by
+numbers and cannot see the result: always render and look at the stills, and expect the
+user to nudge cameras by hand.
+
+## Route B — no Blender
+
+Generate the layout with the image model instead:
+
+```text
+Untextured clay render, plain grey materials, flat studio light, no faces, no detail.
+[Framing and lens: e.g. eye-level medium two-shot, 50 mm]. [Set: three concrete
+things and where they are]. A blue mannequin [position, pose, facing]. A red mannequin
+[position, pose, facing]. [What is nearest the camera / what is in focus].
+```
+
+It is less exact than a 3D scene and the room will not be identical between shots, so
+also generate one **location plate** per location (the empty set, properly lit, no people)
+and pass it as a reference to every keyframe in that location. For simple shots (single
+close-ups, inserts) skip the layout and write the keyframe directly.
+
+## Keyframes
+
+One image-edit call per shot. References, in a stated order, and a prompt that says what
+each one is for:
+
+```text
+Image 1 is the layout: keep its composition, camera height, lens and the position and
+pose of each figure exactly. Image 2 is [character A]: replace the blue mannequin with
+this person, same face, hair, marks. Image 3 is [A's emotion still]: use this expression.
+Image 4 is [character B]: replace the red mannequin. Image 5 is the location.
+[ANCHOR A] [ANCHOR B] [wardrobe for this scene]
+[LIGHT block for this scene]
+[Skin situational layer if any: e.g. flushed, damp hairline after exertion]
+[Focus: sharp on A's eyes, B soft in the background]. Photographic, [lens], film still.
+```
+
+When there is no layout frame (a close-up, an insert, or a simple two-shot without
+Blender), leave Image 1 out and describe the framing in words instead: start the prompt
+with "Image 1 is [character A] ... Image N is the location; place them as follows:" and
+then give lens, camera height, who stands where, who faces whom and what is in focus.
+
+Check each keyframe against the hero stills before showing it. Output at 2K or higher so
+a close-up carries real facial detail into the video model.
+
+### When to make a last frame too
+
+- **Focus pull**: first frame sharp on A with B soft, last frame the reverse. Same
+  composition, only focus differs. Make the last frame by editing the first.
+- **A move that must land somewhere exact**: a push-in ending on a specific close-up.
+- **A pose that must be reached**: a hand that ends on a door handle.
+
+Skip it otherwise; a forced last frame on a shot that did not need one makes motion stiff.
+
+### Carrying continuity between shots
+
+For shots that continue an action, use the last frame of the approved previous clip as a
+reference (some models return it directly; otherwise extract it with ffmpeg) alongside
+the hero stills. Do not use it as the *only* identity reference: small errors compound
+down a chain of clips, so always re-anchor to the bible.
+
+## Feeding motion to the video model
+
+- **Still shots and simple moves**: keyframe as first frame, camera move described in the
+  timed-beats block.
+- **Complex or specific camera paths**: pass the Blender playblast as a reference video
+  and say "follow the camera movement of Video 1; take people, set and light from the
+  first frame and the reference images". Check the endpoint accepts reference video.
+- **Follow shots** (camera tracking a moving character through a wide scene): the
+  playblast route is the reliable one; from text alone the camera tends to wander.

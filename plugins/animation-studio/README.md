@@ -1,0 +1,111 @@
+# animation-studio
+
+Narrative AI video in Hermes: a production method for short films and story series with
+consistent, believable characters, the two MCP servers it drives (fal.ai and Blender), and
+hooks that keep a weaker model on the method.
+
+The method takes every guess away from the video model. Faces, the frame, the camera and
+the performance are each decided first and handed over as a reference or a timed
+instruction, so the video call is left with one job: motion.
+
+## What is in the box
+
+Hermes loads MCP servers only from portable packages (`plugin.json`) and hooks only from
+native plugins (`plugin.yaml`), so this plugin is two halves in one folder. Hermes
+discovers both when the folder is in `plugins/`.
+
+| Half | Hermes name | Kind | Provides |
+|---|---|---|---|
+| `kit/` | `animation-studio` | portable, no Python | skill `animation-studio:story-film`; MCP servers `fal` and `blender` |
+| `guard/` | `animation-studio-guard` | native | hooks `pre_llm_call`, `pre_tool_call`, `post_tool_call` |
+
+Each half works without the other. The kit alone gives the skill and the tools; the guard
+alone does nothing useful.
+
+### The skill
+
+`animation-studio:story-film` is a seven-stage pipeline, each stage ending in an asset the
+user approves before the next one spends money:
+
+1. Story: beats written as behaviour, a shot table, music chosen early.
+2. Character bible: fixed anchor text, a 2K hero still with skin described in six layers,
+   a turnaround and an emotion set made by editing that still.
+3. Blocking: a Blender graybox render per shot, or a generated layout frame without Blender.
+4. Keyframes: the real first frame of each shot, built from layout, characters and location.
+5. Performance prompt: four labelled blocks ending in second-by-second timed beats.
+6. Generate and review: cheap draft, then final, reshoot by shot number.
+7. Sound and cut: music first, shots cut to it.
+
+### The MCP servers
+
+| Server | Transport | Notes |
+|---|---|---|
+| `fal` | Streamable HTTP, `https://mcp.fal.ai/mcp-relay` | OAuth sign-in. Model search, cost estimates, generation, uploads, fal's own guidance. |
+| `blender` | stdio, `uvx blender-mcp` | Offered only when Blender is installed. Marked `untrusted`: every call asks first, because it runs Python inside your Blender. |
+
+Blender is optional. Without it the skill uses generated layout frames; you lose exact
+camera paths and a room that is identical from shot to shot.
+
+### The hooks
+
+| Hook | What it does | Setting |
+|---|---|---|
+| `pre_llm_call` | Once per session, when the request looks like a narrative video project, tells the model to load the skill. Plugin skills are not listed in the system prompt, so weaker models do not find it unaided. | `nudge` (default `true`) |
+| `pre_tool_call` | After the skill is loaded in a session, refuses a fal video request that has no keyframe or reference image, uses a text-to-video endpoint, or whose prompt lacks the four block labels and timed beats. The refusal names what to fix. | `lint`: `skill` (default), `always`, `off` |
+| `pre_tool_call` | Sends every fal generation call (`run_model`, `submit_jobs`) to Hermes's approval prompt with the endpoints and the session's running count. Fails closed where nobody can answer. | `approve_spend` (default `true`) |
+| `post_tool_call` | Keeps a ledger of fal generation calls (time, session, endpoints) in plugin state, capped at 500 entries. No prompts or media URLs are stored. | — |
+
+Every hook fails open: an error inside one never blocks a tool call. Read-only fal tools
+(model search, estimates, job polling) are never prompted or blocked.
+
+## Install
+
+```bash
+git clone https://github.com/moonlight-lupin/agent-skills
+cp -r agent-skills/plugins/animation-studio ~/.hermes/plugins/
+hermes plugins enable animation-studio
+hermes plugins enable animation-studio-guard
+```
+
+Then sign in to fal. The entry this writes replaces the package's URL but keeps its settings:
+
+```bash
+hermes mcp add fal --url https://mcp.fal.ai/mcp-relay --auth oauth
+```
+
+For Blender (optional): install Blender, install the add-on from
+[blender-mcp](https://github.com/ahujasid/blender-mcp), and start its connection from
+Blender's sidebar. Hermes offers the `blender` tools from the next session.
+
+Start a new session and ask for a short film. Change a setting with
+`hermes plugins config animation-studio-guard`.
+
+## Trust notes
+
+- The `blender` server is a third-party package fetched by `uvx` at its latest version,
+  and its main tool executes arbitrary Python in Blender. Keep it `untrusted`, or pin a
+  version you have reviewed by adding your own `blender` entry with `hermes mcp add`.
+- fal generation costs money. The guard asks before each call; the skill estimates cost
+  before each batch and drafts at low resolution first.
+- The skill defaults to original characters and flags real people's likenesses and
+  franchise characters.
+
+## Tests
+
+```bash
+python3 -m pytest plugins/animation-studio/tests/
+hermes plugins doctor plugins/animation-studio/kit --ci
+hermes plugins doctor plugins/animation-studio/guard --ci
+```
+
+The pytest suite covers the hook logic and the package structure with no Hermes install
+and no network. Model line-ups on fal change often: `references/fal-routing.md` in the
+skill is dated, and the skill tells the model to confirm each choice with fal's
+`recommend_model`.
+
+## Provenance
+
+The method was reconstructed from a third-party video breakdown of a viral AI story
+series. The six-layer skin description and the four-block performance prompt follow the
+structure that breakdown describes; the wording is original, and the fal-specific routing
+was checked against the fal catalog on 2026-12-10.

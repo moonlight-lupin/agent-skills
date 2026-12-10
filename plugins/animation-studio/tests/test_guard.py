@@ -1,0 +1,322 @@
+"""Tests for the animation-studio guard hooks.
+
+Each test names the failure it defends against. The hook module is loaded by path so
+the tests need neither Hermes nor an installed plugin.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+GUARD_DIR = Path(__file__).resolve().parent.parent / "guard"
+PKG = "animation_studio_guard_under_test"
+
+
+def _load_guard():
+    if PKG in sys.modules:
+        return sys.modules[PKG]
+    spec = importlib.util.spec_from_file_location(
+        PKG, GUARD_DIR / "__init__.py", submodule_search_locations=[str(GUARD_DIR)]
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[PKG] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+guard = _load_guard()
+core = sys.modules[f"{PKG}.core"]
+
+GOOD_PROMPT = """CHARACTER AND EMOTIONAL CONTROL
+Mara is Image 2. Emotion is shown through restraint.
+
+PERFORMANCE RULES
+Nobody looks at the camera.
+
+CONTINUITY
+Same faces and wardrobe as the first frame.
+
+TIMED BEATS (total 6 s)
+0.0-2.0 s: Mara tugs at her glove.
+2.0-6.0 s: She looks up, then away. Hold.
+"""
+
+I2V = "minimax/h3-max/image-to-video"
+R2V = "bytedance/seedance-2.5/reference-to-video"
+T2V = "minimax/h3-max/text-to-video"
+
+
+class FakeState:
+    def __init__(self):
+        self.data = {}
+
+    def get(self, key, default=None):
+        return self.data.get(key, default)
+
+    def set(self, key, value):
+        self.data[key] = value
+
+
+class FakeCtx:
+    def __init__(self, **settings):
+        self.settings = settings
+        self.state = FakeState()
+        self.hooks = {}
+
+    def get_config(self, key, default=None):
+        return self.settings.get(key, default)
+
+    def register_hook(self, name, callback, **kwargs):
+        self.hooks[name] = callback
+
+
+def make(**settings):
+    ctx = FakeCtx(**settings)
+    guard.register(ctx)
+    return ctx
+
+
+def load_skill(ctx, session="s1"):
+    ctx.hooks["post_tool_call"](
+        tool_name="skill_view", args={"name": core.SKILL_ID}, result="", task_id=session
+    )
+
+
+# --- tool recognition ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name,expected", [
+    ("mcp__fal__run_model", "run_model"),
+    ("mcp_fal_submit_jobs", "submit_jobs"),
+    ("mcp__fal__recommend_model", "recommend_model"),
+    ("mcp__falcon__run_model", None),
+    ("terminal", None),
+    ("", None),
+])
+def test_fal_tool_names(name, expected):
+    """A similarly named server or a built-in tool must not be treated as fal."""
+    assert core.fal_tool(name) == expected
+
+
+def test_read_only_fal_tools_are_left_alone():
+    """Model search and cost estimates must never prompt or block."""
+    ctx = make(lint="always")
+    for tool in ("recommend_model", "estimate_cost", "wait_for_jobs", "search_models"):
+        assert ctx.hooks["pre_tool_call"](tool_name=f"mcp__fal__{tool}", args={"task": "x"}, task_id="s1") is None
+
+
+def test_submit_jobs_extracts_every_request():
+    """A batch must be checked item by item, not only its first request."""
+    args = {"requests": [
+        {"index": 0, "endpoint_id": I2V, "input": {"prompt": "a"}},
+        {"index": 1, "endpoint_id": R2V, "input": {"prompt": "b"}},
+        "garbage",
+    ]}
+    assert [e for e, _ in core.extract_requests("mcp__fal__submit_jobs", args)] == [I2V, R2V]
+
+
+# --- lint ---------------------------------------------------------------------------
+
+
+def test_good_request_passes_lint():
+    assert core.lint_video_request(I2V, {"prompt": GOOD_PROMPT, "image_url": "https://x/k.png"}) == []
+
+
+def test_reference_images_count_as_anchor():
+    payload = {"prompt": GOOD_PROMPT, "image_urls": ["https://x/a.png"]}
+    assert core.lint_video_request(R2V, payload) == []
+
+
+def test_missing_keyframe_is_reported():
+    """The method's core rule: no video call without an approved frame."""
+    problems = core.lint_video_request(I2V, {"prompt": GOOD_PROMPT})
+    assert len(problems) == 1 and "first frame or reference image" in problems[0]
+
+
+def test_empty_reference_list_is_not_an_anchor():
+    problems = core.lint_video_request(R2V, {"prompt": GOOD_PROMPT, "image_urls": []})
+    assert any("first frame or reference image" in p for p in problems)
+
+
+def test_text_to_video_is_reported():
+    problems = core.lint_video_request(T2V, {"prompt": GOOD_PROMPT})
+    assert any("text-to-video" in p for p in problems)
+
+
+def test_missing_blocks_are_named():
+    """The refusal must say which labels are missing so a weak model can repair it."""
+    problems = core.lint_video_request(I2V, {"prompt": "a woman smiles, cinematic", "image_url": "u"})
+    assert len(problems) == 1
+    for label in core.PROMPT_BLOCKS:
+        assert label in problems[0]
+
+
+def test_timed_beats_need_time_ranges():
+    prompt = GOOD_PROMPT.replace("0.0-2.0 s:", "First:").replace("2.0-6.0 s:", "Then:")
+    problems = core.lint_video_request(I2V, {"prompt": prompt, "image_url": "u"})
+    assert len(problems) == 1 and "time ranges" in problems[0]
+
+
+def test_en_dash_time_ranges_are_accepted():
+    """The skill's own template writes ranges with an en dash."""
+    prompt = GOOD_PROMPT.replace("0.0-2.0 s", "0.0–2.0 s").replace("2.0-6.0 s", "2.0–6.0 s")
+    assert core.lint_video_request(I2V, {"prompt": prompt, "image_url": "u"}) == []
+
+
+def test_non_video_endpoints_are_never_linted():
+    """Image, music and speech calls have no performance prompt to check."""
+    for endpoint in ("google/nano-banana-3", "google/nano-banana-3/edit", "elevenlabs/tts/eleven-v4",
+                     "fal-ai/some/video-to-audio"):
+        assert core.lint_video_request(endpoint, {"prompt": "x"}) == []
+
+
+# --- pre_tool_call ------------------------------------------------------------------
+
+
+def test_lint_is_off_until_the_skill_is_loaded():
+    """Someone making a quick unrelated clip must not be blocked by a method they never asked for."""
+    ctx = make()
+    result = ctx.hooks["pre_tool_call"](
+        tool_name="mcp__fal__run_model", args={"endpoint_id": T2V, "input": {"prompt": "a cat"}}, task_id="s1")
+    assert result["action"] == "approve"
+
+
+def test_bad_video_request_is_blocked_after_skill_load():
+    ctx = make()
+    load_skill(ctx)
+    result = ctx.hooks["pre_tool_call"](
+        tool_name="mcp__fal__run_model", args={"endpoint_id": T2V, "input": {"prompt": "a cat"}}, task_id="s1")
+    assert result["action"] == "block"
+    assert core.SKILL_ID in result["message"] and "TIMED BEATS" in result["message"]
+
+
+def test_skill_load_in_one_session_does_not_gate_another():
+    ctx = make()
+    load_skill(ctx, session="s1")
+    result = ctx.hooks["pre_tool_call"](
+        tool_name="mcp__fal__run_model", args={"endpoint_id": T2V, "input": {"prompt": "a cat"}}, task_id="s2")
+    assert result["action"] == "approve"
+
+
+def test_one_bad_item_blocks_the_whole_batch():
+    ctx = make(lint="always")
+    args = {"requests": [
+        {"endpoint_id": I2V, "input": {"prompt": GOOD_PROMPT, "image_url": "u"}},
+        {"endpoint_id": I2V, "input": {"prompt": "no blocks", "image_url": "u"}},
+    ]}
+    assert ctx.hooks["pre_tool_call"](tool_name="mcp__fal__submit_jobs", args=args, task_id="s1")["action"] == "block"
+
+
+def test_good_video_request_asks_for_approval():
+    ctx = make(lint="always")
+    result = ctx.hooks["pre_tool_call"](
+        tool_name="mcp__fal__run_model",
+        args={"endpoint_id": I2V, "input": {"prompt": GOOD_PROMPT, "image_url": "u"}}, task_id="s1")
+    assert result["action"] == "approve" and I2V in result["message"]
+
+
+def test_image_generation_asks_for_approval_but_is_not_linted():
+    ctx = make(lint="always")
+    result = ctx.hooks["pre_tool_call"](
+        tool_name="mcp__fal__run_model",
+        args={"endpoint_id": "google/nano-banana-3", "input": {"prompt": "portrait"}}, task_id="s1")
+    assert result["action"] == "approve"
+
+
+def test_settings_can_turn_both_gates_off():
+    ctx = make(lint="off", approve_spend=False)
+    load_skill(ctx)
+    assert ctx.hooks["pre_tool_call"](
+        tool_name="mcp__fal__run_model", args={"endpoint_id": T2V, "input": {"prompt": "x"}}, task_id="s1") is None
+
+
+def test_malformed_args_never_raise():
+    """Hermes blocks the tool when a pre_tool_call hook raises, so the hook must not."""
+    ctx = make(lint="always")
+    for args in (None, "text", {"requests": "nope"}, {"input": 3}, {"requests": [None, 1]}):
+        ctx.hooks["pre_tool_call"](tool_name="mcp__fal__submit_jobs", args=args, task_id="s1")
+        ctx.hooks["pre_tool_call"](tool_name="mcp__fal__run_model", args=args, task_id="s1")
+
+
+def test_broken_settings_backend_fails_open():
+    class Boom(FakeCtx):
+        def get_config(self, key, default=None):
+            raise RuntimeError("config unreadable")
+
+    ctx = Boom()
+    guard.register(ctx)
+    result = ctx.hooks["pre_tool_call"](
+        tool_name="mcp__fal__run_model", args={"endpoint_id": I2V, "input": {}}, task_id="s1")
+    assert result is None or result["action"] == "approve"
+
+
+# --- post_tool_call -----------------------------------------------------------------
+
+
+def test_ledger_records_generation_calls_and_counts_them():
+    ctx = make()
+    args = {"requests": [{"endpoint_id": I2V, "input": {}}, {"endpoint_id": R2V, "input": {}}]}
+    ctx.hooks["post_tool_call"](tool_name="mcp__fal__submit_jobs", args=args, result="{}", task_id="s1", duration_ms=12)
+    ledger = ctx.state.data["ledger"]
+    assert ledger[0]["endpoints"] == [I2V, R2V] and ledger[0]["tool"] == "submit_jobs"
+    message = ctx.hooks["pre_tool_call"](
+        tool_name="mcp__fal__run_model", args={"endpoint_id": I2V, "input": {}}, task_id="s1")["message"]
+    assert "already made this session: 2" in message
+
+
+def test_ledger_holds_no_prompts_or_urls():
+    """Prompts and media URLs can be private; the ledger keeps endpoints only."""
+    ctx = make()
+    args = {"endpoint_id": I2V, "input": {"prompt": "SECRET STORY", "image_url": "https://private/x.png"}}
+    ctx.hooks["post_tool_call"](tool_name="mcp__fal__run_model", args=args, result="https://out", task_id="s1")
+    assert "SECRET" not in repr(ctx.state.data) and "private" not in repr(ctx.state.data)
+
+
+def test_ledger_is_capped():
+    ctx = make()
+    for _ in range(guard._LEDGER_MAX + 25):
+        ctx.hooks["post_tool_call"](
+            tool_name="mcp__fal__run_model", args={"endpoint_id": I2V, "input": {}}, result="", task_id="s1")
+    assert len(ctx.state.data["ledger"]) == guard._LEDGER_MAX
+
+
+# --- pre_llm_call -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("message", [
+    "make me an AI short film about two rival violinists",
+    "I need consistent characters for my animated series",
+    "turn this storyboard into video",
+])
+def test_nudge_fires_for_story_projects(message):
+    ctx = make()
+    result = ctx.hooks["pre_llm_call"](session_id="s1", user_message=message)
+    assert core.SKILL_ID in result["context"]
+
+
+@pytest.mark.parametrize("message", [
+    "fix the failing unit test in parser.py",
+    "generate a 5 second clip of waves",
+    "summarise this video transcript",
+])
+def test_nudge_stays_quiet_for_unrelated_requests(message):
+    ctx = make()
+    assert ctx.hooks["pre_llm_call"](session_id="s1", user_message=message) is None
+
+
+def test_nudge_fires_once_per_session_and_not_after_skill_load():
+    ctx = make()
+    first = ctx.hooks["pre_llm_call"](session_id="s1", user_message="an AI short film please")
+    second = ctx.hooks["pre_llm_call"](session_id="s1", user_message="an AI short film please")
+    assert first and second is None
+    load_skill(ctx, session="s2")
+    assert ctx.hooks["pre_llm_call"](session_id="s2", user_message="an AI short film please") is None
+
+
+def test_nudge_can_be_disabled():
+    ctx = make(nudge=False)
+    assert ctx.hooks["pre_llm_call"](session_id="s1", user_message="an AI short film please") is None
