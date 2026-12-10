@@ -71,8 +71,25 @@ Blender), leave Image 1 out and describe the framing in words instead: start the
 with "Image 1 is [character A] ... Image N is the location; place them as follows:" and
 then give lens, camera height, who stands where, who faces whom and what is in focus.
 
-Check each keyframe against the hero stills before showing it. Output at 2K or higher so
-a close-up carries real facial detail into the video model.
+Three lines belong in every keyframe prompt:
+
+- **What the eyes are on.** Name the object or person the character looks at ("his
+  eyes are on the page in his hands"). "Not looking at the camera" does not hold; a
+  named target does. Where the character looks past the camera, give a direction the
+  camera can see: "at a point about 30 degrees to his own left, past the camera".
+- **What must be whole in the frame.** List the one or two things that must be fully
+  inside the frame, and say that everything else may be cut by its edge. A face
+  close-up and a whole prop rarely fit together in 16:9: asked for both, the model
+  gives a medium shot with the prop cut off. Choose one, or make two shots (the
+  close-up, then an insert of the prop).
+- **How big the face is.** For a close-up, give the size as in the hero still ("the
+  head fills about two thirds of the frame height").
+
+Before showing a keyframe, run the identity check after an edit
+(`character-bible.md`, section 2) and check the three lines above, each small point
+on a full-size crop, read twice; "not certain" is a fail. A keyframe that fails stops
+the shot: do not pay for a clip from it. Output at 2K or higher so a close-up carries
+real facial detail into the video model.
 
 ### When to make a last frame too
 

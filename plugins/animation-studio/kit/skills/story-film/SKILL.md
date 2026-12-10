@@ -10,9 +10,9 @@ description: >-
   glitch or feel flat. Not for one-off clips with no recurring character or for
   product ads.
 license: MIT
-compatibility: Needs the fal MCP server (bundled with this plugin). Blender is optional.
+compatibility: Needs the fal MCP server (bundled with this plugin). Blender is optional and comes from the separate animation-studio-blender plugin.
 metadata:
-  version: "0.1.1"
+  version: "0.2.0"
   author: moonlight-lupin
   tags: "video, animation, fal, blender, storytelling"
 ---
@@ -35,12 +35,14 @@ video retry costs far more than an image retry.
 
 ## Before any paid call
 
-1. **Find the tools.** This plugin bundles two MCP servers. `fal` gives
+1. **Find the tools.** This plugin bundles the `fal` MCP server; the `blender` server
+   comes from the optional `animation-studio-blender` plugin. `fal` gives
    `recommend_model`, `run_model`, `submit_jobs`, `wait_for_jobs`, `show_media`,
    `estimate_cost`, `upload_file`, `search_guidance` and `read_guidance` (in Hermes
    they appear as `mcp__fal__<tool>`). `blender` gives `get_scene_info`,
-   `execute_blender_code` and `get_viewport_screenshot`, and is only offered when
-   Blender is installed. If the fal tools are missing, stop and tell the user to
+   `execute_blender_code` and `get_viewport_screenshot`, and is there only when that
+   plugin is enabled on a machine with Blender; without it, use the no-Blender route.
+   If the fal tools are missing, stop and tell the user to
    connect fal; do not try to generate another way. There are two routes:
    - **API key** (use this when the machine already has a fal key, and on a server with
      no browser): `hermes mcp add fal --url https://mcp.fal.ai/mcp --auth header`. The
@@ -59,7 +61,8 @@ video retry costs far more than an image retry.
    `recommend_model` picks on fit, not on price: to claim a model is the cheapest, run
    `estimate_cost` on each candidate with the real input and compare the figures.
 4. **Agree the spend.** Get the user's budget, call `estimate_cost` on the real inputs
-   before each batch, and state the figure. Draft at low resolution, finish only approved
+   before each batch, and state the figure. Treat it as a floor: the charge has run up
+   to a third higher, so budget the estimate plus half. Draft at low resolution, finish only approved
    shots. Report what each stage cost.
 
    **When nobody is there to approve** (a one-shot or scheduled run): paid calls are
@@ -109,9 +112,10 @@ per character and in this order:
 - an **emotion set**: the same face as separate stills for the emotions the story needs,
   each made by editing the hero still.
 
-The anchor is the specification and the hero still must pass it: check the still line by
-line against the anchor (each mark on the correct side, nothing the anchor rules out)
-before asking for approval. If the still fails, generate another; never edit the anchor
+The anchor is the specification and the hero still must pass it. Copy every line of the
+anchor into a check table before the first still, read each small point twice on a
+full-size crop, and count "not certain" as a fail (`references/character-bible.md`,
+"The anchor check"). If the still fails, generate another; never edit the anchor
 to match an image. Only the user may change the anchor, and then every asset made from
 the old one is remade.
 
@@ -133,9 +137,11 @@ spatial glitches and the wasted retries. Use the strongest route available:
 
 Then make the **keyframe**: an image edit that takes the layout frame, the character
 references and the location reference and produces the real first frame of the shot. For a
-focus pull or a move that must land on an exact composition, make the last frame too. Show
-keyframes to the user and get them approved. A shot whose keyframe is wrong will be wrong
-in motion.
+focus pull or a move that must land on an exact composition, make the last frame too. In
+each keyframe prompt name what the eyes are on and what must be whole in the frame, then
+check the face against the hero still. Show keyframes to the user and get them approved.
+A keyframe that fails its check stops the shot before any clip is paid for: a shot whose
+keyframe is wrong will be wrong in motion.
 
 ### 5. Performance prompt — four blocks
 

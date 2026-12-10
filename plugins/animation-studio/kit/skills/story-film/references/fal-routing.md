@@ -66,6 +66,12 @@ anything approved into `_workings/` and record both URL and local path in the ma
    draft model should be the cheapest, list the candidates (`search_models`), run
    `estimate_cost` on each with the same input, and choose from the figures. Say
    "cheapest of the N compared", not "cheapest".
+
+   **An estimate is a floor.** fal's reported cost has come in 7 to 35 percent above
+   the estimate on image calls, because the model returned more output tokens than
+   estimated. Hold the budget against the estimate plus half: do not start a call
+   whose estimate times 1.5 does not fit in what is left. After each call, record the
+   reported cost, not the estimate, in the manifest and the running total.
 2. Spend in this order, cheapest first: bible images → layout frames → keyframes → draft
    clips → final clips. Get approval at each step before moving to the next.
 3. Draft video at the lowest resolution the endpoint offers (or its draft mode), check

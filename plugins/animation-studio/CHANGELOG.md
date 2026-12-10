@@ -1,5 +1,25 @@
 # animation-studio
 
+## 0.2.0
+
+Fixes from the retest of 0.1.1 and two paid image tests.
+
+- **Changed:** the Blender MCP server moved out of `kit/` into its own optional
+  package, `blender/` (`animation-studio-blender`). In 0.1.x, enabling the kit started
+  `uvx blender-mcp` on machines without Blender, and `hermes plugins install` would
+  have refused the kit there. After upgrading, restart the gateway, and enable
+  `animation-studio-blender` only where Blender is installed.
+- Skill: the anchor check is now a table with one row per anchor line, small points
+  read twice on a full-size crop, "not certain" counts as a fail.
+- Skill: the hero still may look into the lens; each keyframe names what the eyes are on.
+- Skill: fine shapes (brows that meet) are soft traits; marks with a fixed place are
+  the identity lock.
+- Skill: an identity check after every edit of the hero still, on four fixed points.
+- Skill: each keyframe lists what must be whole in the frame; a close-up and a whole
+  prop are two shots. A keyframe that fails its check stops the shot.
+- Routing: a cost estimate is a floor; budget the estimate plus half and record the
+  reported cost.
+
 ## 0.1.1
 
 Fixes from a field test on Hermes with a weaker model (one paid image, one paid clip).

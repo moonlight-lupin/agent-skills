@@ -1,44 +1,25 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "animation-studio",
-  "version": "0.1.1",
-  "description": "Narrative AI video production: a story-film skill plus the fal.ai and Blender MCP servers it drives.",
-  "author": { "name": "moonlight-lupin" },
+  "version": "0.2.0",
+  "description": "Narrative AI video production: a story-film skill plus the fal.ai MCP server it drives.",
+  "author": {
+    "name": "moonlight-lupin"
+  },
   "homepage": "https://github.com/moonlight-lupin/agent-skills/tree/main/plugins/animation-studio",
   "repository": "https://github.com/moonlight-lupin/agent-skills",
   "license": "MIT",
-  "keywords": ["video", "animation", "fal", "blender", "storytelling"],
+  "keywords": [
+    "video",
+    "animation",
+    "fal",
+    "storytelling"
+  ],
   "extensions": {
     "com.nousresearch.hermes": {
       "servers": {
         "fal": {
           "timeout": 600
-        },
-        "blender": {
-          "trust": "untrusted",
-          "timeout": 300,
-          "requires": { "app": true },
-          "app": {
-            "win32": {
-              "presence": "executable",
-              "location": [
-                { "kind": "uninstall_registry", "display_name_prefix": "Blender", "file": "blender.exe" },
-                "%ProgramFiles%/Blender Foundation/Blender */blender.exe"
-              ]
-            },
-            "darwin": {
-              "presence": "bundle",
-              "location": [{ "kind": "app_bundle", "name": "Blender.app" }]
-            },
-            "linux": {
-              "presence": "executable",
-              "location": [
-                { "kind": "command", "name": "blender" },
-                { "kind": "flatpak", "app_id": "org.blender.Blender" },
-                { "kind": "snap", "name": "blender" }
-              ]
-            }
-          }
         }
       }
     }

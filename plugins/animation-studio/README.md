@@ -1,8 +1,8 @@
 # animation-studio
 
 Narrative AI video in Hermes: a production method for short films and story series with
-consistent, believable characters, the two MCP servers it drives (fal.ai and Blender), and
-hooks that keep a weaker model on the method.
+consistent, believable characters, the fal.ai MCP server it drives, hooks that keep a
+weaker model on the method, and an optional Blender MCP server.
 
 The method takes every guess away from the video model. Faces, the frame, the camera and
 the performance are each decided first and handed over as a reference or a timed
@@ -11,16 +11,20 @@ instruction, so the video call is left with one job: motion.
 ## What is in the box
 
 Hermes loads MCP servers only from portable packages (`plugin.json`) and hooks only from
-native plugins (`plugin.yaml`), so this plugin is two halves in one folder. Hermes
-discovers both when the folder is in `plugins/`.
+native plugins (`plugin.yaml`), so this plugin is three parts in one folder. Hermes
+discovers all of them when the folder is in `plugins/`; you enable the ones you want.
 
-| Half | Hermes name | Kind | Provides |
+| Part | Hermes name | Kind | Provides |
 |---|---|---|---|
-| `kit/` | `animation-studio` | portable, no Python | skill `animation-studio:story-film`; MCP servers `fal` and `blender` |
+| `kit/` | `animation-studio` | portable, no Python | skill `animation-studio:story-film`; MCP server `fal` |
 | `guard/` | `animation-studio-guard` | native | hooks `pre_llm_call`, `pre_tool_call`, `post_tool_call` |
+| `blender/` | `animation-studio-blender` | portable, no Python, optional | MCP server `blender` |
 
-Each half works without the other. The kit alone gives the skill and the tools; the guard
-alone does nothing useful.
+The kit alone gives the skill and the fal tools. The guard alone does nothing useful.
+Blender is separate because Hermes starts a package's local servers as soon as the
+package is enabled, with or without the app, and refuses `hermes plugins install` for
+a package whose app is missing. In 0.1.x the Blender server sat in the kit and ran
+`uvx blender-mcp` on machines that had no Blender.
 
 ### The skill
 
@@ -41,7 +45,7 @@ user approves before the next one spends money:
 | Server | Transport | Notes |
 |---|---|---|
 | `fal` | Streamable HTTP, `https://mcp.fal.ai/mcp-relay` (browser sign-in) or `https://mcp.fal.ai/mcp` (API key) | Model search, cost estimates, generation, uploads, fal's own guidance. |
-| `blender` | stdio, `uvx blender-mcp` | Offered only when Blender is installed. Marked `untrusted`: every call asks first, because it runs Python inside your Blender. The package is now a wrapper that installs `mcp-for-blender`, its new name. |
+| `blender` | stdio, `uvx blender-mcp` | In `animation-studio-blender`; enable it only on a machine with Blender. Marked `untrusted`: every call asks first, because it runs Python inside your Blender. The package is now a wrapper that installs `mcp-for-blender`, its new name. |
 
 Blender is optional. Without it the skill uses generated layout frames; you lose exact
 camera paths and a room that is identical from shot to shot.
@@ -102,10 +106,20 @@ hermes mcp get fal
 hermes mcp enable fal
 ```
 
-For Blender (optional): install Blender, install the add-on from
+For Blender (optional, and only on a machine that has it): install Blender, then
+
+```bash
+hermes plugins enable animation-studio-blender
+```
+
+Install the add-on from
 [mcp-for-blender](https://github.com/ahujasid/mcp-for-blender) (formerly `blender-mcp`;
 `uvx blender-mcp` still works and installs the renamed package), and start its connection from
 Blender's sidebar. Hermes offers the `blender` tools from the next session.
+
+Upgrading from 0.1.x: copy the folder again, then restart the gateway so the old
+`uvx blender-mcp` processes stop (`hermes gateway restart`). The Blender server stays
+off until you enable `animation-studio-blender`.
 
 Start a new session and ask for a short film. Change a setting with
 `hermes plugins config animation-studio-guard`.
@@ -127,6 +141,7 @@ Start a new session and ask for a short film. Change a setting with
 python3 -m pytest plugins/animation-studio/tests/
 hermes plugins doctor plugins/animation-studio/kit --ci
 hermes plugins doctor plugins/animation-studio/guard --ci
+hermes plugins doctor plugins/animation-studio/blender --ci
 ```
 
 The pytest suite covers the hook logic and the package structure with no Hermes install

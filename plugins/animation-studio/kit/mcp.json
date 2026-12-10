@@ -4,14 +4,6 @@
     "fal": {
       "type": "streamable-http",
       "url": "https://mcp.fal.ai/mcp-relay"
-    },
-    "blender": {
-      "type": "stdio",
-      "command": "uvx",
-      "args": ["blender-mcp"],
-      "env": {
-        "DISABLE_TELEMETRY": "true"
-      }
     }
   }
 }

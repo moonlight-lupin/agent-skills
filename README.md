@@ -57,7 +57,7 @@ agent_skills/
     ├── assay/          ← eleven bundled skills (orchestrator/grill/spec/test-evals/build/review-commit + briefs/review-lessons/debug/repo-context/setup-lanes) with a pre_tool_call create-gate hook
     ├── skill-governance/          ← skill provenance + drift acks + advisory contrastive probes behind one composed hook surface (successor to the retired skill-manifest + contrastive-advisor plugins)
     ├── lumen/                     ← LLM wiki plugin: methodology + memory-fed curator
-    └── animation-studio/          ← narrative AI video: story-film skill + fal.ai and Blender MCP servers (kit/) and method/spend guard hooks (guard/)
+    └── animation-studio/          ← narrative AI video: story-film skill + fal.ai MCP server (kit/), method/spend guard hooks (guard/), optional Blender MCP server (blender/)
 ```
 
 New skills are added as folders under the relevant domain directory.
@@ -98,7 +98,7 @@ New skills are added as folders under the relevant domain directory.
 | [disk-triage](devops/disk-triage/) | devops | Triage disk space: survey all mounts → safe/ask buckets → execute approved set → verify delta (renamed from disk-cleanup; the bundled Hermes `disk-cleanup` plugin owns that name) | — |
 | [assay](plugins/assay/) | plugins | Development pipeline: orchestrator → grill → spec → test-evals → build → review-commit (plus briefs, review-lessons, debug, repo-context, and setup-lanes — eleven bundled skills), planned by S0-S3 complexity and reviewed by R0-R3 risk (T0-T3 review-tier aliases), with terminal-backed engineering capability discovery/evidence/gates and a pre_tool_call create-gate that blocks new software-development skills unless a single-use allow flag is consumed | skill-quality-review |
 | [skill-governance](plugins/skill-governance/) | plugins | Consolidated skill provenance and governance: manifest fingerprints + drift acks and advisory-only contrastive probes behind one composed hook surface, conservative `governance.records` join, non-destructive legacy state import, and one clearance Automation Blueprint (`/blueprint`-adopted, no self-installed cron; sole successor to the retired skill-manifest + contrastive-advisor plugins) | — |
-| [animation-studio](plugins/animation-studio/) | plugins | Narrative AI video production: `animation-studio:story-film` skill (story → character bible → blocking → keyframes → four-block performance prompt → draft/final → music-led cut), bundled `fal` and `blender` MCP servers, and guard hooks that nudge the skill, refuse video requests that skip the keyframe or the timed performance prompt, and ask before paid fal calls | uvx (Blender MCP, optional) |
+| [animation-studio](plugins/animation-studio/) | plugins | Narrative AI video production: `animation-studio:story-film` skill (story → character bible → blocking → keyframes → four-block performance prompt → draft/final → music-led cut), bundled `fal` MCP server, an optional `blender` MCP server package, and guard hooks that nudge the skill, refuse video requests that skip the keyframe or the timed performance prompt, and ask before paid fal calls | uvx (Blender MCP, optional) |
 
 > **Related work:** [Odysseus](https://github.com/pewdiepie-archdaemon/odysseus) (PewDiePie's self-hosted AI workspace) ships similar features as a standalone web app — "Deep Research" and "Compare" — while `deep-research` and `model-compare` cover the same ground as pure-prompt workflows + stdlib scripts inside any agent's tool loop.
 
@@ -159,7 +159,7 @@ Or copy/symlink `plugins/skill-governance/` into `~/.hermes/plugins/` (or your p
 
 ### animation-studio
 
-A two-part Hermes plugin for narrative AI video. `kit/` is a portable package with the `animation-studio:story-film` skill and two MCP servers: `fal` (remote, OAuth) and `blender` (`uvx blender-mcp`, offered only when Blender is installed and marked `untrusted`). `guard/` is a native plugin whose hooks point the model at the skill, refuse fal video requests that skip the approved keyframe or the four-block timed performance prompt, send every fal generation call to the approval prompt, and keep a ledger of them.
+A three-part Hermes plugin for narrative AI video. `kit/` is a portable package with the `animation-studio:story-film` skill and the `fal` MCP server (remote; API key or browser sign-in). `blender/` is an optional package with the `blender` MCP server (`uvx blender-mcp`, marked `untrusted`), to enable only on a machine with Blender. `guard/` is a native plugin whose hooks point the model at the skill, refuse fal video requests that skip the approved keyframe or the four-block timed performance prompt, send every fal generation call to the approval prompt, and keep a ledger of them.
 
 ```bash
 cp -r plugins/animation-studio ~/.hermes/plugins/

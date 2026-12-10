@@ -17,6 +17,13 @@ ANCHOR — [codename]: [age range], [face shape], [eye shape and colour], [brows
 Keep it to what a camera sees. Marks with a location ("small mole under the left eye") are
 the cheapest identity lock there is, because they are easy to check in every clip.
 
+Lock identity with marks that have a fixed place (a mole, a scar), not with fine
+shapes. Image models do not hold traits such as "brows that meet over the nose", a
+slight asymmetry or an exact hairline: in one test the brows met in one still of five
+on the same anchor, and an extra line in the prompt did not change that. Keep such a
+trait in the anchor if the user wants it, mark it "(soft)", and do not reject a still
+for it.
+
 **Left and right are the character's own**, as an actor would use them, not the sides of
 the picture. Image models often read "left" as the left of the frame, which puts the
 mark on the wrong cheek. So say it in the anchor and in every prompt that names a side:
@@ -42,11 +49,42 @@ thirds of the frame height; the frame is cut at the collarbone; empty background
 both sides". Reject a still that shows the waist or more, or whose head fills less than
 half the frame height.
 
-Before showing a still to the user, check it against the anchor line by line and reject
-it yourself if any line fails.
+The hero still is a reference, never a keyframe: its subject is centred and lit flat.
+It may look into the lens. Neutral portraits nearly always do (four stills of five in
+one test, whatever the prompt said), so do not reject a hero still for its gaze and do
+not spend retries on it. The gaze is set per shot, in the keyframe.
 
-The hero still is a reference, never a keyframe: its subject is centred and lit flat,
-and may look into the lens. A shot's first frame is always made in stage 4.
+### The anchor check
+
+Before the first still is generated, copy **every line of the anchor** into a check
+table, one row per line: age, face shape, eyes, brows, nose, lips, skin tone, each
+mark, hair, build, wardrobe, and each thing the anchor rules out. Use no other list. A
+trait with no row is not checked: in one test the anchor said "dark weathered skin",
+the stills came back light-skinned, and nobody caught it because the list had no row
+for skin tone.
+
+Then, for each still:
+
+1. Read each row against the image. Large traits (skin tone, hair, build, wardrobe)
+   can be read on the whole image.
+2. For each small point (a mark, a scar, glasses, a ring), crop that area at full
+   size and read the crop twice, as two separate looks. One look at the whole image
+   is not reliable for small points.
+3. A row passes only when both reads say yes. "Not certain", or two different
+   answers, is a fail. Soft traits are recorded and never fail a still.
+4. Reject a failing still yourself. Show the user only stills that pass, with the table.
+
+The user makes the final decision; the table is what they decide from.
+
+### The identity check after an edit
+
+Every edit moves the face a little, and a chain of edits moves it further. After each
+edit of the hero still (turnaround view, emotion still, keyframe), crop the face at
+full size and compare it with the hero still on four fixed points: nose shape,
+hairline, facial hair, and the side of each mark. Two reads, as above. A head that is
+bowed or turned away hides marks and makes the check less certain: say so in the
+table, and leave that still to the user to accept or reject. Always edit from the
+hero still, never from another edit.
 
 ### Skin in six layers
 
@@ -100,8 +138,8 @@ Useful vocabulary:
 - **relief**: shoulders drop, long exhale through the nose, eyes close for a beat
 - **fear**: eyes wider with visible upper sclera, lips parted, breath held, head pulled slightly back
 
-Check each emotion still against the hero still before approving it: same marks, same
-hairline, same eye spacing. Reject any that changed the face to get the expression.
+Run the identity check after an edit (section 2) on each emotion still before
+approving it. Reject any that changed the face to get the expression.
 
 ## 5. Using the bible per shot
 

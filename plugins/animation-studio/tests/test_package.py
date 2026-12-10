@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 KIT = ROOT / "kit"
 GUARD = ROOT / "guard"
+BLENDER = ROOT / "blender"
 SKILL = KIT / "skills" / "story-film"
 
 PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -47,20 +48,30 @@ def test_plugin_json_is_a_v1_manifest():
     assert set(manifest) <= allowed
 
 
-def test_mcp_json_declares_fal_and_blender():
+def test_kit_does_not_carry_the_blender_server():
+    """Hermes starts a package's stdio servers when the package is enabled, whether or not the
+    app is installed, and refuses to install a package whose app is missing. So the kit, which
+    everyone needs, must hold fal only; Blender lives in its own opt-in package."""
     config = _json(KIT / "mcp.json")
     assert set(config) == {"$schema", "mcpServers"} and config["$schema"] == MCP_SCHEMA
-    servers = config["mcpServers"]
-    assert set(servers) == {"fal", "blender"}
-    assert servers["fal"] == {"type": "streamable-http", "url": "https://mcp.fal.ai/mcp-relay"}
-    blender = servers["blender"]
+    assert config["mcpServers"] == {"fal": {"type": "streamable-http", "url": "https://mcp.fal.ai/mcp-relay"}}
+    assert "requires" not in json.dumps(_json(KIT / "plugin.json"))
+
+
+def test_blender_package_is_a_separate_v1_package():
+    manifest = _json(BLENDER / "plugin.json")
+    assert manifest["$schema"] == PLUGIN_SCHEMA and manifest["name"] == "animation-studio-blender"
+    assert not (BLENDER / "plugin.yaml").exists()
+    config = _json(BLENDER / "mcp.json")
+    assert config["$schema"] == MCP_SCHEMA and set(config["mcpServers"]) == {"blender"}
+    blender = config["mcpServers"]["blender"]
     assert blender["type"] == "stdio" and set(blender) <= {"type", "command", "args", "env", "cwd"}
     assert not any(ch.isspace() or ch in "/\\" for ch in blender["command"])
 
 
 def test_no_credentials_in_package_files():
     """mcp.json env and headers are plain package data, never a place for keys."""
-    for path in (KIT / "mcp.json", KIT / "plugin.json"):
+    for path in (KIT / "mcp.json", KIT / "plugin.json", BLENDER / "mcp.json", BLENDER / "plugin.json"):
         text = path.read_text(encoding="utf-8")
         assert "headers" not in text
         assert not re.search(r"(?i)(api[_-]?key|token|secret|bearer)\s*[\"':=]", text)
@@ -68,14 +79,15 @@ def test_no_credentials_in_package_files():
 
 def test_server_declarations_match_mcp_servers():
     """A declaration for a server that mcp.json does not define makes the package fail to load."""
-    declared = _json(KIT / "plugin.json")["extensions"]["com.nousresearch.hermes"]["servers"]
-    assert set(declared) <= set(_json(KIT / "mcp.json")["mcpServers"])
+    for half in (KIT, BLENDER):
+        declared = _json(half / "plugin.json")["extensions"]["com.nousresearch.hermes"]["servers"]
+        assert set(declared) <= set(_json(half / "mcp.json")["mcpServers"])
 
 
 def test_blender_is_gated_and_untrusted():
     """Blender's MCP server runs arbitrary Python in the user's Blender: each call must ask,
     and the tools must not be offered on a machine without Blender."""
-    blender = _json(KIT / "plugin.json")["extensions"]["com.nousresearch.hermes"]["servers"]["blender"]
+    blender = _json(BLENDER / "plugin.json")["extensions"]["com.nousresearch.hermes"]["servers"]["blender"]
     assert blender["trust"] == "untrusted"
     assert blender["requires"] == {"app": True}
     assert set(blender["app"]) == {"win32", "darwin", "linux"}
@@ -109,6 +121,13 @@ def test_skill_and_guard_agree_on_the_prompt_blocks():
     template = (SKILL / "references" / "performance-prompt.md").read_text(encoding="utf-8")
     for label in labels:
         assert f"\n{label}" in template, label
+
+
+def test_all_parts_share_one_version():
+    version = _json(KIT / "plugin.json")["version"]
+    assert _json(BLENDER / "plugin.json")["version"] == version
+    assert f"version: {version}\n" in (GUARD / "plugin.yaml").read_text(encoding="utf-8")
+    assert f'version: "{version}"' in _frontmatter(SKILL / "SKILL.md")
 
 
 def test_guard_names_the_skill_the_kit_ships():

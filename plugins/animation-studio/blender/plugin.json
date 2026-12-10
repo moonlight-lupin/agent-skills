@@ -1,0 +1,69 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "animation-studio-blender",
+  "version": "0.2.0",
+  "description": "Optional Blender MCP server for animation-studio's blocking stage. Enable only on a machine with Blender.",
+  "author": {
+    "name": "moonlight-lupin"
+  },
+  "homepage": "https://github.com/moonlight-lupin/agent-skills/tree/main/plugins/animation-studio",
+  "repository": "https://github.com/moonlight-lupin/agent-skills",
+  "license": "MIT",
+  "keywords": [
+    "blender",
+    "animation",
+    "blocking"
+  ],
+  "extensions": {
+    "com.nousresearch.hermes": {
+      "servers": {
+        "blender": {
+          "trust": "untrusted",
+          "timeout": 300,
+          "requires": {
+            "app": true
+          },
+          "app": {
+            "win32": {
+              "presence": "executable",
+              "location": [
+                {
+                  "kind": "uninstall_registry",
+                  "display_name_prefix": "Blender",
+                  "file": "blender.exe"
+                },
+                "%ProgramFiles%/Blender Foundation/Blender */blender.exe"
+              ]
+            },
+            "darwin": {
+              "presence": "bundle",
+              "location": [
+                {
+                  "kind": "app_bundle",
+                  "name": "Blender.app"
+                }
+              ]
+            },
+            "linux": {
+              "presence": "executable",
+              "location": [
+                {
+                  "kind": "command",
+                  "name": "blender"
+                },
+                {
+                  "kind": "flatpak",
+                  "app_id": "org.blender.Blender"
+                },
+                {
+                  "kind": "snap",
+                  "name": "blender"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}
