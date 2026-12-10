@@ -117,6 +117,37 @@ Install the add-on from
 `uvx blender-mcp` still works and installs the renamed package), and start its connection from
 Blender's sidebar. Hermes offers the `blender` tools from the next session.
 
+The first Blender call in a session is slow: the server process took about a minute to
+start in testing, and the first call longer. Later calls answer in under a second, so
+keep the Blender work of a film in one session.
+
+### Blender on another computer
+
+`animation-studio-blender` looks for Blender on the machine where Hermes runs, so it
+offers nothing when Hermes is on a server and Blender is on your PC. Leave it disabled
+there and connect by hand:
+
+1. On the PC, open Blender and start the add-on's connection. It listens on the PC's
+   local address only (port 9876 by default), so it cannot be reached directly.
+2. Open an SSH tunnel so that port 9876 on the Hermes machine reaches port 9876 on the
+   PC. From the Hermes machine, if the PC accepts SSH: `ssh -N -L 9876:127.0.0.1:9876 you@pc`.
+   From the PC, if only the Hermes machine accepts SSH: `ssh -N -R 9876:127.0.0.1:9876 you@server`.
+3. On the Hermes machine, add the server (`--env` goes before `--args`):
+
+   ```bash
+   hermes mcp add blender --command uvx --env DISABLE_TELEMETRY=true --args blender-mcp
+   ```
+
+4. Choose one of two safe set-ups, and tell the model which one is on:
+   - add `trust: untrusted` to the `blender` entry in `config.yaml`, so every call
+     asks you first (what the bundled package does); or
+   - set `BLENDER_MCP_SAFE_MODE=1` in the server's environment, so the server itself
+     rejects scripts outside its allowlist. This works with nobody at the keyboard,
+     but it rejects ordinary Python: see `references/blocking.md` in the skill.
+
+The tunnel carries commands that run Python in your Blender. Keep it bound to the
+local address at both ends, and close it when the session ends.
+
 Upgrading from 0.1.x: copy the folder again, then restart the gateway so the old
 `uvx blender-mcp` processes stop (`hermes gateway restart`). The Blender server stays
 off until you enable `animation-studio-blender`.
@@ -145,7 +176,11 @@ hermes plugins doctor plugins/animation-studio/blender --ci
 ```
 
 The pytest suite covers the hook logic and the package structure with no Hermes install
-and no network. Model line-ups on fal change often: `references/fal-routing.md` in the
+and no network.
+
+When testing the skill with a model, give the Blender blocking stage its own run with a
+time limit of 15 minutes or more. Server start, reading the scene and a few script
+round trips used a 9-minute run before any render was made. Model line-ups on fal change often: `references/fal-routing.md` in the
 skill is dated, and the skill tells the model to confirm each choice with fal's
 `recommend_model`.
 

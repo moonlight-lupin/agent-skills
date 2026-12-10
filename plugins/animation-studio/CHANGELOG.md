@@ -1,5 +1,15 @@
 # animation-studio
 
+## 0.2.1
+
+Documentation from a test with Blender 5.3.1 on a second computer. No code change.
+
+- README: "Blender on another computer" (SSH tunnel, server added by hand, the two
+  safe set-ups); the first Blender call in a session takes a minute or more; give the
+  Blender stage its own test run of 15 minutes or more.
+- Skill: `references/blocking.md` says how to write scripts that safe mode accepts,
+  what to do when one is rejected, and that renders stay on the remote computer.
+
 ## 0.2.0
 
 Fixes from the retest of 0.1.1 and two paid image tests.

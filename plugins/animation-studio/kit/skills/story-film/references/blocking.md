@@ -15,6 +15,34 @@ With the MCP tools: call `get_scene_info` first, build with `execute_blender_cod
 with `get_viewport_screenshot` after every step. Each Blender tool call asks the user
 to approve, because it runs code inside their Blender.
 
+The first Blender call in a session can take a minute or more while the server starts;
+wait for it, do not call again or give up on the route. Do all the Blender work of a
+film in one session. If Blender runs on another computer the tools work the same way,
+but files Blender saves (renders, the `.blend`) are on that computer: use
+`get_viewport_screenshot` to see results, and ask the user to send any file you need.
+
+**If the server runs in safe mode** (a call is rejected with a message about an
+allowlist, or the user says safe mode is on), it accepts only plain scripts. Two rules
+were seen in testing: lambdas are rejected, and so is any name outside its allowlist.
+The full rule set is the server's and may change, so the list below is a cautious
+style, not its specification. Write this way from the first call, because each
+rejection costs a minute or two:
+
+- one small step per call, a few dozen lines at most;
+- plain statements and `for` loops calling `bpy` directly;
+- no `lambda` (rejected: "use def"), and no helper names of your own unless the
+  script defines them with `def` before using them; when a `def` is rejected too,
+  write the steps out inline;
+- only common builtins (`range`, `len`, `min`, `max`, `round`, `enumerate`);
+  no `sorted(key=...)` tricks, no `eval`, `exec`, `getattr` on strings, or imports
+  beyond `bpy` and `math`;
+- no file paths in Python: no `open()`, no saving or rendering to a path.
+
+When a script is rejected, read the message: it names the line and the rule. Fix that
+one thing and resend; do not rewrite the script in a different style. If the same step
+is rejected three times, stop and tell the user. They can turn safe mode off and
+approve each call instead.
+
 1. Build the set from primitives at real-world scale: floor, walls, key furniture, doors,
    windows. Untextured, one pale material. Real scale matters because lens and distance
    then behave like a real camera's.

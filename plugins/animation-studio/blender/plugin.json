@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "animation-studio-blender",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Optional Blender MCP server for animation-studio's blocking stage. Enable only on a machine with Blender.",
   "author": {
     "name": "moonlight-lupin"
