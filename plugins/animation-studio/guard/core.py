@@ -121,15 +121,40 @@ def lint_message(findings: list[tuple[str, list[str]]]) -> str:
     """Build the refusal text the model reads. *findings* is ``[(endpoint_id, problems)]``."""
 
     lines = ["animation-studio refused this video request:"]
+    prompt_problem = frame_problem = False
     for endpoint, problems in findings:
         for problem in problems:
             lines.append(f"- {endpoint}: {problem}.")
+            if "block labels" in problem or "time ranges" in problem:
+                prompt_problem = True
+            else:
+                frame_problem = True
+    files = []
+    if prompt_problem:
+        files.append("references/performance-prompt.md for the four-block prompt")
+    if frame_problem:
+        files.append("references/blocking.md for the keyframe")
     lines.append(
         f"Fix the request as described in skill_view(\"{SKILL_ID}\") "
-        "(references/performance-prompt.md and references/blocking.md), then call the tool again. "
+        f"({'; '.join(files)}), then call the tool again. "
         "Do not reword the request to get around this check."
     )
     return "\n".join(lines)
+
+
+def call_outcome(status: Any) -> str:
+    """Map the ``status`` Hermes gives ``post_tool_call`` to ``blocked``, ``error`` or ``ok``.
+
+    A missing or unknown status counts as ``ok``, so the ledger still works on a
+    Hermes version that does not pass one.
+    """
+
+    text = str(status).strip().lower() if status is not None else ""
+    if text in {"blocked", "denied", "cancelled", "canceled"}:
+        return "blocked"
+    if text in {"error", "failed", "timeout"}:
+        return "error"
+    return "ok"
 
 
 def spend_message(requests: list[tuple[str, Mapping[str, Any]]], prior_calls: int) -> str:

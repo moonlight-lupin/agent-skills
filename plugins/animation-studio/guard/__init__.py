@@ -8,7 +8,8 @@ Three hooks, all fail-open (an error inside a hook never blocks a tool call):
 * ``pre_tool_call`` — for fal generation calls: refuse a video request that skips the
   keyframe or the four-block performance prompt, then ask the user to approve the spend.
 * ``post_tool_call`` — notice when the skill is loaded, and keep a ledger of fal
-  generation calls in plugin state.
+  generation calls in plugin state. A refused call is not recorded; a call that
+  returned an error is recorded with ``status: "error"`` and is not counted.
 """
 
 from __future__ import annotations
@@ -105,16 +106,23 @@ class _Guard:
             requests = core.extract_requests(tool_name, args)
             if not requests:
                 return None
-            with self._lock:
-                self._spend_counts[session] = self._spend_counts.get(session, 0) + len(requests)
-                while len(self._spend_counts) > _SESSIONS_MAX:
-                    self._spend_counts.pop(next(iter(self._spend_counts)))
-            self._append_ledger(session, tool_name, requests, kwargs.get("duration_ms"))
+            # Hermes fires post_tool_call for refused calls too (status "blocked": this
+            # guard's lint, a denied approval, another plugin). Those never reached fal.
+            outcome = core.call_outcome(kwargs.get("status"))
+            if outcome == "blocked":
+                return None
+            if outcome == "ok":
+                with self._lock:
+                    self._spend_counts[session] = self._spend_counts.get(session, 0) + len(requests)
+                    while len(self._spend_counts) > _SESSIONS_MAX:
+                        self._spend_counts.pop(next(iter(self._spend_counts)))
+            self._append_ledger(session, tool_name, requests, kwargs.get("duration_ms"), outcome)
         except Exception:
             logger.exception("animation-studio-guard: post_tool_call failed; continuing")
         return None
 
-    def _append_ledger(self, session: str, tool_name: str, requests: list, duration_ms: Any) -> None:
+    def _append_ledger(self, session: str, tool_name: str, requests: list, duration_ms: Any,
+                       outcome: str = "ok") -> None:
         state = getattr(self._ctx, "state", None)
         if state is None:
             return
@@ -124,6 +132,7 @@ class _Guard:
             "tool": core.fal_tool(tool_name),
             "endpoints": [endpoint for endpoint, _ in requests],
             "duration_ms": duration_ms if isinstance(duration_ms, (int, float)) else None,
+            "status": outcome,
         }
         ledger = state.get(_LEDGER_KEY, default=[])
         if not isinstance(ledger, list):

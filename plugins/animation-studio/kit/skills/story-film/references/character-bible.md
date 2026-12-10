@@ -17,12 +17,36 @@ ANCHOR — [codename]: [age range], [face shape], [eye shape and colour], [brows
 Keep it to what a camera sees. Marks with a location ("small mole under the left eye") are
 the cheapest identity lock there is, because they are easy to check in every clip.
 
+**Left and right are the character's own**, as an actor would use them, not the sides of
+the picture. Image models often read "left" as the left of the frame, which puts the
+mark on the wrong cheek. So say it in the anchor and in every prompt that names a side:
+"his own left cheek, which is on the right of the frame when he faces the camera".
+
+**The anchor outranks the image.** A still that contradicts the anchor (a ring the
+anchor rules out, glasses missing, a mark on the wrong side) is rejected and generated
+again. Do not rewrite the anchor to match what the model produced: every prompt that
+already used the old wording would then describe a different person. If the user
+prefers the image, they change the anchor, and assets made from the old one are remade.
+
 ## 2. Hero still
 
 One neutral portrait per character: chest-up, eye level, soft even light, plain
 background, relaxed neutral face. Generate at 2K or above in the film's aspect ratio (the
 source series used 2048 × 1080 references). Generate a few, let the user choose one, and
 treat the chosen file as the single source of truth.
+
+**Size the face, not the body.** In a wide frame "chest-up" is often drawn from the
+thighs up, which leaves the face too small to be a reference for a close-up. State the
+framing in the prompt: "the head, from chin to the top of the hair, fills about two
+thirds of the frame height; the frame is cut at the collarbone; empty background on
+both sides". Reject a still that shows the waist or more, or whose head fills less than
+half the frame height.
+
+Before showing a still to the user, check it against the anchor line by line and reject
+it yourself if any line fails.
+
+The hero still is a reference, never a keyframe: its subject is centred and lit flat,
+and may look into the lens. A shot's first frame is always made in stage 4.
 
 ### Skin in six layers
 

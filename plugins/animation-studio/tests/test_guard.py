@@ -268,6 +268,53 @@ def test_ledger_records_generation_calls_and_counts_them():
     assert "already made this session: 2" in message
 
 
+def test_refused_call_is_not_recorded_or_counted():
+    """Hermes fires post_tool_call for a blocked call; it never reached fal, so it is not spend."""
+    ctx = make()
+    args = {"endpoint_id": I2V, "input": {"prompt": "no blocks", "image_url": "u"}}
+    ctx.hooks["post_tool_call"](
+        tool_name="mcp__fal__run_model", args=args, result='{"error": "refused"}', task_id="s1",
+        duration_ms=0, status="blocked", error_type="plugin_block")
+    assert "ledger" not in ctx.state.data
+    message = ctx.hooks["pre_tool_call"](tool_name="mcp__fal__run_model", args=args, task_id="s1")["message"]
+    assert "already made this session: 0" in message
+
+
+def test_lint_refusal_then_real_call_leaves_one_ledger_entry():
+    """The sequence the field test hit: a refused request, then the corrected one."""
+    ctx = make(lint="always")
+    bad = {"endpoint_id": I2V, "input": {"prompt": "no blocks", "image_url": "u"}}
+    good = {"endpoint_id": I2V, "input": {"prompt": GOOD_PROMPT, "image_url": "u"}}
+    assert ctx.hooks["pre_tool_call"](tool_name="mcp__fal__run_model", args=bad, task_id="s1")["action"] == "block"
+    ctx.hooks["post_tool_call"](tool_name="mcp__fal__run_model", args=bad, result="", task_id="s1",
+                                duration_ms=0, status="blocked")
+    ctx.hooks["post_tool_call"](tool_name="mcp__fal__run_model", args=good, result="{}", task_id="s1",
+                                duration_ms=41000, status="ok")
+    ledger = ctx.state.data["ledger"]
+    assert len(ledger) == 1 and ledger[0]["status"] == "ok" and ledger[0]["duration_ms"] == 41000
+
+
+def test_errored_call_is_recorded_but_not_counted():
+    """A schema error costs nothing, but a timeout may have started a job: keep it visible."""
+    ctx = make()
+    args = {"endpoint_id": I2V, "input": {}}
+    ctx.hooks["post_tool_call"](tool_name="mcp__fal__run_model", args=args, result="boom", task_id="s1",
+                                duration_ms=30, status="error")
+    assert ctx.state.data["ledger"][0]["status"] == "error"
+    message = ctx.hooks["pre_tool_call"](tool_name="mcp__fal__run_model", args=args, task_id="s1")["message"]
+    assert "already made this session: 0" in message
+
+
+def test_refusal_names_only_the_file_that_fixes_it():
+    """A missing-label refusal must not send the model to the keyframe reference, and the reverse."""
+    labels = core.lint_message([(I2V, core.lint_video_request(I2V, {"prompt": "x", "image_url": "u"}))])
+    assert "performance-prompt.md" in labels and "blocking.md" not in labels
+    frame = core.lint_message([(I2V, core.lint_video_request(I2V, {"prompt": GOOD_PROMPT}))])
+    assert "blocking.md" in frame and "performance-prompt.md" not in frame
+    both = core.lint_message([(T2V, core.lint_video_request(T2V, {"prompt": "x"}))])
+    assert both.index("performance-prompt.md") < both.index("blocking.md")
+
+
 def test_ledger_holds_no_prompts_or_urls():
     """Prompts and media URLs can be private; the ledger keeps endpoints only."""
     ctx = make()

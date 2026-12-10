@@ -12,7 +12,7 @@ description: >-
 license: MIT
 compatibility: Needs the fal MCP server (bundled with this plugin). Blender is optional.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   author: moonlight-lupin
   tags: "video, animation, fal, blender, storytelling"
 ---
@@ -40,9 +40,15 @@ video retry costs far more than an image retry.
    `estimate_cost`, `upload_file`, `search_guidance` and `read_guidance` (in Hermes
    they appear as `mcp__fal__<tool>`). `blender` gives `get_scene_info`,
    `execute_blender_code` and `get_viewport_screenshot`, and is only offered when
-   Blender is installed. If the fal tools are missing, stop and tell the user to sign
-   in with `hermes mcp add fal --url https://mcp.fal.ai/mcp-relay --auth oauth`; do
-   not try to generate another way.
+   Blender is installed. If the fal tools are missing, stop and tell the user to
+   connect fal; do not try to generate another way. There are two routes:
+   - **API key** (use this when the machine already has a fal key, and on a server with
+     no browser): `hermes mcp add fal --url https://mcp.fal.ai/mcp --auth header`. The
+     key is stored in Hermes's `.env`, never in a prompt or a project file.
+   - **Browser sign-in**: `hermes mcp add fal --url https://mcp.fal.ai/mcp-relay --auth oauth`.
+
+   If sign-in did not complete, Hermes saves the server disabled: check with
+   `hermes mcp get fal` and run `hermes mcp enable fal`.
 2. **Read fal's current guidance where it helps.** `search_guidance` lists fal's official
    skills; `character-design`, `character-sheet`, `cinematography`, `fal-shot-craft` and
    `fal-script-writer` cover their topics in more depth than this skill and are kept
@@ -50,9 +56,18 @@ video retry costs far more than an image retry.
 3. **Pick models with `recommend_model`, not from memory.** Models on fal change monthly.
    `references/fal-routing.md` records what fitted each stage on 2026-12-10 and which
    parameters matter; treat it as a starting point and let `recommend_model` overrule it.
+   `recommend_model` picks on fit, not on price: to claim a model is the cheapest, run
+   `estimate_cost` on each candidate with the real input and compare the figures.
 4. **Agree the spend.** Get the user's budget, call `estimate_cost` on the real inputs
    before each batch, and state the figure. Draft at low resolution, finish only approved
    shots. Report what each stage cost.
+
+   **When nobody is there to approve** (a one-shot or scheduled run): paid calls are
+   refused, by design. Do every free step (story, shot table, anchor text, prompts,
+   model choice, cost estimates), write the results to the project folder with a
+   `_workings/pending-approval.md` that lists each paid call waiting, its endpoint and
+   its estimated cost, then stop. Do not retry the paid call or look for another way to
+   make it; it waits for a session with the user.
 5. **Check the subject matter.** Default to original characters. A real person's likeness
    needs that person's consent. Characters and worlds from an existing franchise are
    someone else's property: say so once, plainly, and suggest an original cast with the
@@ -77,19 +92,28 @@ dialogue; glances, avoidance and changed habits carry the plot. For each beat, w
 a camera would see, never the feeling's name. Choose the music early, because the cut
 follows it. Output a shot table: number, duration, framing, who is in it, the one action,
 the line if any, what carries in from the previous shot, and which emotion reference it
-needs. Get the table approved before generating anything.
+needs. The emotion stills do not exist yet, so name the emotion in this column
+("E1 hurt, held in") and replace each name with the real file once stage 2 has made it.
+Get the table approved before generating anything.
 
 ### 2. Character bible — detail is what survives a close-up
 
 Faces blur and drift when the model has to invent detail the reference never had. Build,
 per character and in this order:
 
-- an **anchor**: a short fixed text description that is pasted unchanged into every prompt;
+- an **anchor**: a short fixed text description that is pasted unchanged into every
+  prompt. Left and right in it mean the character's own left and right;
 - a **hero still** at 2K or higher, lit neutrally, with skin described in six layers
   rather than one adjective (real skin is not one colour);
 - a **turnaround** made by *editing* the approved hero still, not by re-rolling from text;
 - an **emotion set**: the same face as separate stills for the emotions the story needs,
   each made by editing the hero still.
+
+The anchor is the specification and the hero still must pass it: check the still line by
+line against the anchor (each mark on the correct side, nothing the anchor rules out)
+before asking for approval. If the still fails, generate another; never edit the anchor
+to match an image. Only the user may change the anchor, and then every asset made from
+the old one is remade.
 
 The emotion set is the "acting database": for each shot you pass the one or two emotion
 stills that shot needs, so the model copies a real expression of this face instead of
@@ -140,6 +164,9 @@ When the `animation-studio-guard` plugin is enabled it checks every video reques
 after this skill is loaded: a request with no keyframe or reference image, or whose
 prompt lacks the four block labels and a timed beat, is refused with the reason. Fix
 the request; do not rephrase around the check. Paid fal calls ask the user to approve.
+The guard checks the form of the request only. It cannot tell an approved keyframe from
+a portrait standing in for one, so the user's approval of the keyframe is the only
+check on the image: never pass a hero still or another stand-in as the first frame.
 
 ### 7. Sound and cut
 

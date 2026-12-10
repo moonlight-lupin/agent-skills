@@ -25,8 +25,17 @@ Notes on the reference routes:
   reference route has no first-frame field: put the keyframe first in `image_urls` and
   say in the prompt "@Image1 is the first frame; open exactly on it". When the opening
   frame must be exact, use an image-to-video endpoint instead.
-- **Aspect and resolution.** Every video route above takes `aspect_ratio` and
-  `resolution`; set both on every shot so the cut does not mix sizes.
+- **Aspect and resolution.** Not every endpoint takes `aspect_ratio`. Image-to-video
+  endpoints such as `minimax/h3-max/image-to-video` have no such field and take the
+  clip's shape from the input image, so make every keyframe in the film's aspect
+  ratio. Reference routes usually do take it. Read the endpoint's input schema
+  (`get_model_schema`, or the `input_contract` from `recommend_model`), set
+  `resolution` on every shot and `aspect_ratio` wherever the field exists, so the cut
+  does not mix sizes. A draft is small: 480P from a 2720 × 1530 keyframe came back as
+  832 × 480.
+- **Values are case sensitive and differ per endpoint.** One endpoint wants `"480P"`,
+  another `"480p"`. Copy each value from that endpoint's schema, never from another
+  endpoint's request.
 - **Voice.** A voice reference is a short audio clip passed as reference audio
   (`audio_urls` on Seedance, called `@Audio1`; `reference_audio_urls` on H3, called
   `Audio 1`) with a line in the prompt saying whose voice it is. Without one, expect the
@@ -52,7 +61,11 @@ anything approved into `_workings/` and record both URL and local path in the ma
 ## Cost discipline
 
 1. `estimate_cost` on the exact input before each batch; tell the user the figure and
-   keep a running total against their budget.
+   keep a running total against their budget. `recommend_model` returns the model that
+   fits best and does not compare prices, even when asked for a cheap one. When the
+   draft model should be the cheapest, list the candidates (`search_models`), run
+   `estimate_cost` on each with the same input, and choose from the figures. Say
+   "cheapest of the N compared", not "cheapest".
 2. Spend in this order, cheapest first: bible images → layout frames → keyframes → draft
    clips → final clips. Get approval at each step before moving to the next.
 3. Draft video at the lowest resolution the endpoint offers (or its draft mode), check

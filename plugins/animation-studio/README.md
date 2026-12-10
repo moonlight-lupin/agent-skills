@@ -40,8 +40,8 @@ user approves before the next one spends money:
 
 | Server | Transport | Notes |
 |---|---|---|
-| `fal` | Streamable HTTP, `https://mcp.fal.ai/mcp-relay` | OAuth sign-in. Model search, cost estimates, generation, uploads, fal's own guidance. |
-| `blender` | stdio, `uvx blender-mcp` | Offered only when Blender is installed. Marked `untrusted`: every call asks first, because it runs Python inside your Blender. |
+| `fal` | Streamable HTTP, `https://mcp.fal.ai/mcp-relay` (browser sign-in) or `https://mcp.fal.ai/mcp` (API key) | Model search, cost estimates, generation, uploads, fal's own guidance. |
+| `blender` | stdio, `uvx blender-mcp` | Offered only when Blender is installed. Marked `untrusted`: every call asks first, because it runs Python inside your Blender. The package is now a wrapper that installs `mcp-for-blender`, its new name. |
 
 Blender is optional. Without it the skill uses generated layout frames; you lose exact
 camera paths and a room that is identical from shot to shot.
@@ -53,10 +53,18 @@ camera paths and a room that is identical from shot to shot.
 | `pre_llm_call` | Once per session, when the request looks like a narrative video project, tells the model to load the skill. Plugin skills are not listed in the system prompt, so weaker models do not find it unaided. | `nudge` (default `true`) |
 | `pre_tool_call` | After the skill is loaded in a session, refuses a fal video request that has no keyframe or reference image, uses a text-to-video endpoint, or whose prompt lacks the four block labels and timed beats. The refusal names what to fix. | `lint`: `skill` (default), `always`, `off` |
 | `pre_tool_call` | Sends every fal generation call (`run_model`, `submit_jobs`) to Hermes's approval prompt with the endpoints and the session's running count. Fails closed where nobody can answer. | `approve_spend` (default `true`) |
-| `post_tool_call` | Keeps a ledger of fal generation calls (time, session, endpoints) in plugin state, capped at 500 entries. No prompts or media URLs are stored. | — |
+| `post_tool_call` | Keeps a ledger of fal generation calls (time, session, endpoints, status) in plugin state, capped at 500 entries. A refused call is not recorded; a call that returned an error is recorded as `error` and left out of the session count. No prompts or media URLs are stored. | — |
 
 Every hook fails open: an error inside one never blocks a tool call. Read-only fal tools
 (model search, estimates, job polling) are never prompted or blocked.
+
+The method check looks at the form of a request, not at the picture. It cannot tell an
+approved keyframe from a portrait used in its place, so approving each keyframe stays
+your job.
+
+With nobody to answer the approval prompt (a one-shot `hermes chat -q`, a scheduled
+run), paid calls are refused. The skill then does the free steps, writes what is waiting
+and its estimated cost to `_workings/pending-approval.md`, and stops.
 
 ## Install
 
@@ -67,14 +75,36 @@ hermes plugins enable animation-studio
 hermes plugins enable animation-studio-guard
 ```
 
-Then sign in to fal. The entry this writes replaces the package's URL but keeps its settings:
+Then connect fal, by one of two routes. The entry this writes replaces the package's
+URL but keeps its settings.
+
+With an API key (works on a server with no browser; Hermes asks for the key and stores
+it in its `.env` as `MCP_FAL_API_KEY`):
+
+```bash
+hermes mcp add fal --url https://mcp.fal.ai/mcp --auth header
+```
+
+If the machine already has `FAL_KEY` in Hermes's `.env`, you can instead set the `fal`
+server's header in `config.yaml` to `Authorization: Bearer ${FAL_KEY}`.
+
+Or with browser sign-in:
 
 ```bash
 hermes mcp add fal --url https://mcp.fal.ai/mcp-relay --auth oauth
 ```
 
+`hermes mcp add` tests the connection before it saves. If that test fails (for example
+sign-in was not completed), the server is saved disabled. Check and enable it:
+
+```bash
+hermes mcp get fal
+hermes mcp enable fal
+```
+
 For Blender (optional): install Blender, install the add-on from
-[blender-mcp](https://github.com/ahujasid/blender-mcp), and start its connection from
+[mcp-for-blender](https://github.com/ahujasid/mcp-for-blender) (formerly `blender-mcp`;
+`uvx blender-mcp` still works and installs the renamed package), and start its connection from
 Blender's sidebar. Hermes offers the `blender` tools from the next session.
 
 Start a new session and ask for a short film. Change a setting with
@@ -82,7 +112,8 @@ Start a new session and ask for a short film. Change a setting with
 
 ## Trust notes
 
-- The `blender` server is a third-party package fetched by `uvx` at its latest version,
+- The `blender` server is a third-party package (`blender-mcp`, which since 2.0.0 only
+  installs `mcp-for-blender`) fetched by `uvx` at its latest version,
   and its main tool executes arbitrary Python in Blender. Keep it `untrusted`, or pin a
   version you have reviewed by adding your own `blender` entry with `hermes mcp add`.
 - fal generation costs money. The guard asks before each call; the skill estimates cost

@@ -36,6 +36,9 @@ still read, the pictures are doing their job.
 - One action and one camera idea per row.
 - "Carries in" names what links this shot to the previous one (an eyeline, an object, a
   continuing movement) and is restated in full in the prompt.
+- "Emotion ref" names an emotion still. At stage 1 none exists, so write a placeholder
+  with its meaning ("E2 relief"); the list of placeholders is the order for the emotion
+  set. After stage 2, replace each with the real file name and check no placeholder is left.
 - "Function" is one word: establish, pressure, turn, reaction, payoff. A row with no
   function is padding.
 - Give reaction shots their own rows and real seconds. A held, silent face after a reveal
