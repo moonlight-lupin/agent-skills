@@ -18,25 +18,28 @@ to approve, because it runs code inside their Blender.
 The first Blender call in a session can take a minute or more while the server starts;
 wait for it, do not call again or give up on the route. Do all the Blender work of a
 film in one session. If Blender runs on another computer the tools work the same way,
-but files Blender saves (renders, the `.blend`) are on that computer: use
-`get_viewport_screenshot` to see results, and ask the user to send any file you need.
+but files Blender saves (renders, the `.blend`) are on that computer, and the
+server's image-viewing tool (`look`) fails there because it looks for the file on this
+one. Render to a file on the Blender computer, then have it copied here (for example
+with `scp`, or by the user) and view the copy.
 
 **If the server runs in safe mode** (a call is rejected with a message about an
-allowlist, or the user says safe mode is on), it accepts only plain scripts. Two rules
-were seen in testing: lambdas are rejected, and so is any name outside its allowlist.
-The full rule set is the server's and may change, so the list below is a cautious
-style, not its specification. Write this way from the first call, because each
-rejection costs a minute or two:
+allowlist, or the user says safe mode is on), it accepts only plain scripts. These
+rules were confirmed against the server on 2026-12-10 (10 of 11 scripts written this
+way were accepted first time); the rule set is the server's and may change, so its
+rejection message outranks this list. Write this way from the first call, because
+each rejection costs a minute or two:
 
 - one small step per call, a few dozen lines at most;
 - plain statements and `for` loops calling `bpy` directly;
-- no `lambda` (rejected: "use def"), and no helper names of your own unless the
-  script defines them with `def` before using them; when a `def` is rejected too,
-  write the steps out inline;
-- only common builtins (`range`, `len`, `min`, `max`, `round`, `enumerate`);
-  no `sorted(key=...)` tricks, no `eval`, `exec`, `getattr` on strings, or imports
-  beyond `bpy` and `math`;
-- no file paths in Python: no `open()`, no saving or rendering to a path.
+- no `lambda` (rejected: "use def"), and no helper names of your own: write the steps
+  out inline;
+- imports: `bpy`, `bmesh`, `mathutils` and pure-Python standard library modules such
+  as `math`. Not `os`, `subprocess` or `pathlib`;
+- rendering, saving and import/export **are allowed through Blender's own operators**:
+  set `scene.render.filepath` and call `bpy.ops.render.render(write_still=True)`;
+  save with `bpy.ops.wm.save_as_mainfile`. Do not touch files from Python itself
+  (`open()`, `os`).
 
 When a script is rejected, read the message: it names the line and the rule. Fix that
 one thing and resend; do not rewrite the script in a different style. If the same step
@@ -53,7 +56,36 @@ approve each call instead.
    two-shots, 85 mm and above for close-ups. Name the cameras by shot number.
 4. Render per shot: a still at the film's aspect ratio, and for any shot with a camera
    move, a 3–6 second low-sample playblast of that move.
-5. Show the stills to the user as a storyboard. Fixing a composition here is free.
+5. Check each still against the shot's **frame list** (below) before showing it, and
+   move the camera or the objects until it passes. Then show the stills to the user as
+   a storyboard. Fixing a composition here is free; no keyframe is made from a layout
+   that fails its list.
+
+### The frame list
+
+Write one per shot before building its camera, and keep it with the shot through the
+layout frame and the keyframe:
+
+```text
+Shot [n] frame list
+Whole in frame: [the one or two things that must be fully visible]
+Partly in frame: [things that anchor the picture but may be cut by the edge]
+Outside the frame: [things deliberately left out]
+Face size: [head as a share of frame height, e.g. about one half]
+Eyes on: [the object or person, which must be in "whole" or "partly"]
+```
+
+- Whatever the eyes are on belongs in the frame. A reading close-up whose page is
+  outside the frame cannot show what he reads.
+- Name what an object rests on. A page that is whole in frame while its table is
+  outside reads as floating: put the table edge in "partly".
+- A layout made for a close-up tends to come out tighter than asked (a head at 70
+  percent of frame height is an extreme close-up). To hold a face and a prop
+  together, move the camera back and use a longer lens: in one test 3 m at 100 mm
+  held the head and a whole page.
+- If the list cannot be met in one frame, it is two shots.
+
+Route B uses the same list: check the generated layout against it.
 
 One set model serves every shot in that location, which is also what keeps the room the
 same from shot to shot. Save the `.blend` under `_workings/blocking/`.
@@ -105,8 +137,9 @@ Three lines belong in every keyframe prompt:
   eyes are on the page in his hands"). "Not looking at the camera" does not hold; a
   named target does. Where the character looks past the camera, give a direction the
   camera can see: "at a point about 30 degrees to his own left, past the camera".
-- **What must be whole in the frame.** List the one or two things that must be fully
-  inside the frame, and say that everything else may be cut by its edge. A face
+- **What must be whole in the frame.** Carry over the shot's frame list from the
+  layout stage (write one now if the shot had no layout): the one or two things that
+  must be fully inside the frame, what is partly in, and what is left out. A face
   close-up and a whole prop rarely fit together in 16:9: asked for both, the model
   gives a medium shot with the prop cut off. Choose one, or make two shots (the
   close-up, then an insert of the prop).

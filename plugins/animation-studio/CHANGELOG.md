@@ -1,5 +1,17 @@
 # animation-studio
 
+## 0.2.2
+
+From the first completed graybox render (Blender on a second computer, safe mode on).
+
+- Skill: safe-mode rules corrected to the server's: rendering and saving through
+  Blender's operators are allowed; `bmesh`, `mathutils` and pure-Python standard
+  library imports are allowed; `os`, `subprocess` and `pathlib` are not.
+- Skill: a frame list per shot (whole, partly, outside, face size, eyes on), checked
+  on the layout frame before any keyframe is made, then carried into the keyframe.
+- README: with Blender on another computer the image-viewing tool fails; copy the
+  render across and view the copy.
+
 ## 0.2.1
 
 Documentation from a test with Blender 5.3.1 on a second computer. No code change.

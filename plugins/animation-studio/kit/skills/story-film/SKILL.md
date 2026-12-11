@@ -12,7 +12,7 @@ description: >-
 license: MIT
 compatibility: Needs the fal MCP server (bundled with this plugin). Blender is optional and comes from the separate animation-studio-blender plugin.
 metadata:
-  version: "0.2.1"
+  version: "0.2.2"
   author: moonlight-lupin
   tags: "video, animation, fal, blender, storytelling"
 ---
@@ -134,6 +134,10 @@ spatial glitches and the wasted retries. Use the strongest route available:
   a short playblast for any shot with a camera move.
 - **No Blender**: generate the layout frame with an image model as a plain clay-render
   blocking image, or go straight to the keyframe.
+
+Before building a shot's camera, write its frame list: what must be whole in the
+frame, what is partly in, what is left out, the face size, and what the eyes are on.
+Check the layout frame against the list before any keyframe is made from it.
 
 Then make the **keyframe**: an image edit that takes the layout frame, the character
 references and the location reference and produces the real first frame of the shot. For a

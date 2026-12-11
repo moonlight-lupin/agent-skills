@@ -145,6 +145,14 @@ there and connect by hand:
      rejects scripts outside its allowlist. This works with nobody at the keyboard,
      but it rejects ordinary Python: see `references/blocking.md` in the skill.
 
+Renders are written on the PC. The server's image-viewing tool looks for the file on
+the Hermes machine and fails with "No such file or directory", so copy the render
+across (for example `scp you@pc:path/to/shot10.png .`) and view the copy.
+
+In safe mode, scripts may render and save through Blender's own operators and may
+import `bpy`, `bmesh`, `mathutils` and pure-Python standard library modules; `os`,
+`subprocess`, `pathlib`, lambdas and helper names of the model's own are rejected.
+
 The tunnel carries commands that run Python in your Blender. Keep it bound to the
 local address at both ends, and close it when the session ends.
 
@@ -180,7 +188,8 @@ and no network.
 
 When testing the skill with a model, give the Blender blocking stage its own run with a
 time limit of 15 minutes or more. Server start, reading the scene and a few script
-round trips used a 9-minute run before any render was made. Model line-ups on fal change often: `references/fal-routing.md` in the
+round trips used a 9-minute run before any render was made; a 16-minute run with safe
+mode on produced one graybox frame from 11 scripts. Model line-ups on fal change often: `references/fal-routing.md` in the
 skill is dated, and the skill tells the model to confirm each choice with fal's
 `recommend_model`.
 
