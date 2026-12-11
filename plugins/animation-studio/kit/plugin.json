@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "animation-studio",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Narrative AI video production: a story-film skill plus the fal.ai MCP server it drives.",
   "author": {
     "name": "moonlight-lupin"

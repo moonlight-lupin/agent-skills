@@ -1,5 +1,19 @@
 # animation-studio
 
+## 0.3.1
+
+From a third test (one character, two spoken lines) and a follow-up take.
+
+- Skill, speech: a shot with a line is 4 to 5 seconds and holds the line and a brief
+  lead-in; the looks before and after it go in separate shots with no dialogue in the
+  prompt. Every clip with a line moved the mouth outside the line for 3 to 4 seconds,
+  and "lips closed" did not stop it. Not yet run as a combination.
+- Skill, speech: prompts for speech shots are written as fragments with one labelled
+  dialogue line, because narrative sentences were read aloud.
+- Skill, speech: the voice reference clip is now optional and marked unproven. It kept
+  one voice's pitch close, did not reduce mouth movement at 7.5 or 2.3 seconds, and
+  the takes made with one overacted.
+
 ## 0.3.0
 
 - New skill `animation-studio:one-shot-film`: a longer multi-shot film in one run from

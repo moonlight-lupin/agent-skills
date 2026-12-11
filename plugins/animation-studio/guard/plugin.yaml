@@ -1,5 +1,5 @@
 name: animation-studio-guard
-version: 0.3.0
+version: 0.3.1
 manifest_version: 2
 description: >-
   Hooks for the animation-studio plugin: points the model at the story-film skill,

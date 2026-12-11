@@ -12,7 +12,7 @@ description: >-
 license: MIT
 compatibility: Needs the fal MCP server (bundled with this plugin). Blender is optional and comes from the separate animation-studio-blender plugin.
 metadata:
-  version: "0.3.0"
+  version: "0.3.1"
   author: moonlight-lupin
   tags: "video, animation, fal, blender, storytelling"
 ---

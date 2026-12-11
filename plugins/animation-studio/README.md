@@ -67,8 +67,15 @@ across a cut, and checking speech by transcript. Its faults (a level eyeline on 
 standing character, an invented off-screen line, one voice for two people) are the
 reason those rules exist. A retest of one shot under the new rules fixed the eyeline
 and the invented line, and showed that a voice description alone does not give two
-characters two voices, which is why the skill now asks for voice reference clips.
-Those clips have not been tested yet.
+characters two voices, so voices may need separating in the edit.
+
+A third test, a 17-second rooftop scene with one character and two lines (about
+US$4.30 with retakes), tried a voice reference clip. It kept the voice's pitch close
+across shots but did not help the picture: every clip with a line had the mouth moving
+for 3 to 4 seconds outside the line, with or without a reference and whatever its
+length, and "lips closed" in the prompt did not stop it. The skill therefore keeps
+speech shots to 4 or 5 seconds, puts reactions in separate shots with no dialogue, and
+treats the voice reference as optional. That combination has not been run yet.
 **An unattended run in Hermes has not been done yet.**
 
 An unattended run cannot answer a spend prompt, so one-shot mode needs the guard's
