@@ -76,6 +76,12 @@ for 3 to 4 seconds outside the line, with or without a reference and whatever it
 length, and "lips closed" in the prompt did not stop it. The skill therefore keeps
 speech shots to 4 or 5 seconds, puts reactions in separate shots with no dialogue, and
 treats the voice reference as optional. That combination has not been run yet.
+
+Prompt guidance for the MiniMax H3 family and for first and last frames was taken, in
+our own words, from the capability notes in
+[rea-video](https://github.com/JuneYaooo/rea-video) (Apache-2.0), which collects the
+model makers' guides. One 5-second speech clip in that format gave the scripted line
+once and about 1.5 seconds of mouth movement outside the words.
 **An unattended run in Hermes has not been done yet.**
 
 An unattended run cannot answer a spend prompt, so one-shot mode needs the guard's
@@ -104,7 +110,7 @@ camera paths and a room that is identical from shot to shot.
 | Hook | What it does | Setting |
 |---|---|---|
 | `pre_llm_call` | Once per session, when the request looks like a narrative video project, tells the model to load the skill. Plugin skills are not listed in the system prompt, so weaker models do not find it unaided. | `nudge` (default `true`) |
-| `pre_tool_call` | After the skill is loaded in a session, refuses a fal video request that has no keyframe or reference image, uses a text-to-video endpoint, or whose prompt lacks the four block labels and timed beats. The refusal names what to fix. | `lint`: `skill` (default), `always`, `off` |
+| `pre_tool_call` | After the skill is loaded in a session, refuses a fal video request that has no keyframe or reference image, uses a text-to-video endpoint, or whose prompt lacks the four block labels and timed beats (a MiniMax H3 route may use the H3 field format instead). The refusal names what to fix. | `lint`: `skill` (default), `always`, `off` |
 | `pre_tool_call` | Sends every fal generation call (`run_model`, `submit_jobs`) to Hermes's approval prompt with the endpoints and the session's running count. Fails closed where nobody can answer. | `approve_spend` (default `true`) |
 | `pre_tool_call` | Budget mode. With a ceiling set, paid calls are not prompted: they are allowed until the cost fal reports reaches `budget_usd` or the number of paid generations reaches `max_paid_calls`, then refused. Per session; the method check still applies. | `budget_usd` (default `0`, off), `max_paid_calls` (default `0`; `40` when only `budget_usd` is set), `unpriced_call_usd` (default `0`) |
 | `post_tool_call` | Keeps a ledger of fal generation calls (time, session, endpoints, status) in plugin state, capped at 500 entries. A refused call is not recorded; a call that returned an error is recorded as `error` and left out of the session count. No prompts or media URLs are stored. | — |

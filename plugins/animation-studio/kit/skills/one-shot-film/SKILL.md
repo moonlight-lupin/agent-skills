@@ -12,7 +12,7 @@ description: >-
 license: MIT
 compatibility: Needs the fal MCP server and ffmpeg. Uses Blender for blocking when the blender tools are available.
 metadata:
-  version: "0.3.1"
+  version: "0.3.2"
   author: moonlight-lupin
   tags: "video, animation, fal, blender, storytelling, unattended"
 ---
@@ -152,7 +152,8 @@ alongside the hero still, never instead of it.
 
 ## Step 6 — clips
 
-Write the four-block prompt (`references/performance-prompt.md`), with the LOOK block
+Write the four-block prompt (`references/performance-prompt.md`; a speech shot on an
+H3 route may use the H3 field format described there), with the LOOK block
 inside block 1. A dance, a walk or another routine is one continuous action: break it
 into two-to-three-second beats, name the tempo, and say which body part leads. Draft at the lowest resolution, check, then finish the accepted take at
 final resolution. Use one video model for the whole film where you can. Ask the endpoint

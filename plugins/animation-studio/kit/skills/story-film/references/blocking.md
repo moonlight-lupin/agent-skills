@@ -200,12 +200,35 @@ real facial detail into the video model.
 
 Skip it otherwise; a forced last frame on a shot that did not need one makes motion stiff.
 
+Vendor guidance for first and last frames (collected by the rea-video project from the
+model makers' guides; not tested here except where said):
+
+- **One change between the two frames.** Same composition and subject, one thing
+  different. Frames that differ too much are read as a cut or a morph; split such a
+  shot in two.
+- **A first frame the action can start from.** Choose a pose with room to move, not the
+  peak of the action. If the camera will push in, frame the first frame wider; if the
+  subject will walk left, leave space on the left.
+- **Name where a camera move starts and ends.** "Slow dolly-in" alone moves very
+  little; "from a full shot to a close-up" moves. This fits the static push-in above.
+- **With a first frame, the words are for motion.** Several makers say that describing
+  again what the frame already shows weakens the motion. The four-block prompt restates
+  the picture on purpose, for continuity; if a shot comes back too still, cut the
+  restated description before anything else.
+- **Clean, sharp frames.** No subtitles, logos or watermarks in a frame, no motion
+  blur, and no smaller than the output size; a blurred hand or face gets worse.
+
 ### Carrying continuity between shots
 
 For shots that continue an action, use the last frame of the approved previous clip as a
 reference (some models return it directly; otherwise extract it with ffmpeg) alongside
 the hero stills. Do not use it as the *only* identity reference: small errors compound
 down a chain of clips, so always re-anchor to the bible.
+
+When a clip opens on the previous clip's last frame, the picture softens a little at
+each handover, faces first (vendor guidance, not measured here). Keep such chains
+short, go back to a clean keyframe when the shot allows, and at the join drop about
+the last six frames of the first clip and the first frame of the second.
 
 The same last frame is the reference for a cut to a new angle in the same scene: "Image 1
 is the last frame of the previous shot; make the close-up of the woman at its left, same

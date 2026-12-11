@@ -29,6 +29,9 @@ _FAL_TOOL_RE = re.compile(r"^mcp_+fal_+(?P<tool>[a-z0-9_]+)$", re.IGNORECASE)
 _VIDEO_ENDPOINT_RE = re.compile(r"(?:text|image|reference|first-last-frame)-to-video|/(?:t2v|i2v)\b", re.IGNORECASE)
 _TEXT_ONLY_VIDEO_RE = re.compile(r"text-to-video|/t2v\b", re.IGNORECASE)
 _TIMED_BEAT_RE = re.compile(r"\d+(?:\.\d+)?\s*(?:s|sec)?\s*[-–—]\s*\d+(?:\.\d+)?\s*(?:s|sec)\b", re.IGNORECASE)
+_H3_ENDPOINT_RE = re.compile(r"(?:^|/)h3(?:-[a-z0-9]+)?/", re.IGNORECASE)
+H3_HEAD_FIELD = "integrated_multimodal_description:"
+H3_SOUND_FIELDS = ("overall_soundscape:", "non_diegetic_music:")
 _VISUAL_KEY_RE = re.compile(r"(?:image|video|frame).*(?:url|urls)$|^reference_conditions$", re.IGNORECASE)
 
 _INTENT_RE = re.compile(
@@ -109,6 +112,9 @@ def lint_video_request(endpoint_id: str, payload: Mapping[str, Any]) -> list[str
             "character references"
         )
     prompt = str(payload.get("prompt") or "")
+    if uses_h3_fields(endpoint_id, prompt):
+        problems.extend(lint_h3_fields(prompt))
+        return problems
     upper = prompt.upper()
     missing = [label for label in PROMPT_BLOCKS if label not in upper]
     if missing:
@@ -121,6 +127,31 @@ def lint_video_request(endpoint_id: str, payload: Mapping[str, Any]) -> list[str
     return problems
 
 
+def uses_h3_fields(endpoint_id: str, prompt: str) -> bool:
+    """True when a MiniMax H3 route is given the vendor's field format instead of the four blocks."""
+
+    return bool(_H3_ENDPOINT_RE.search(endpoint_id)) and H3_HEAD_FIELD in prompt.lower()
+
+
+def lint_h3_fields(prompt: str) -> list[str]:
+    """Check a prompt written in the H3 field format (see performance-prompt.md)."""
+
+    problems: list[str] = []
+    lower = prompt.lower()
+    missing = [field for field in H3_SOUND_FIELDS if field not in lower]
+    if missing:
+        problems.append(
+            "the H3 field prompt is missing these sound fields: " + ", ".join(missing)
+            + "; fill both (write N/A for no music), because an empty sound field invites extra voices"
+        )
+    if _TIMED_BEAT_RE.search(prompt):
+        problems.append(
+            "the H3 field prompt uses a time range; write single time points such as "
+            "\"At 00:03.500\" instead"
+        )
+    return problems
+
+
 def lint_message(findings: list[tuple[str, list[str]]]) -> str:
     """Build the refusal text the model reads. *findings* is ``[(endpoint_id, problems)]``."""
 
@@ -129,13 +160,13 @@ def lint_message(findings: list[tuple[str, list[str]]]) -> str:
     for endpoint, problems in findings:
         for problem in problems:
             lines.append(f"- {endpoint}: {problem}.")
-            if "block labels" in problem or "time ranges" in problem:
+            if any(k in problem for k in ("block labels", "time ranges", "H3 field prompt")):
                 prompt_problem = True
             else:
                 frame_problem = True
     files = []
     if prompt_problem:
-        files.append("references/performance-prompt.md for the four-block prompt")
+        files.append("references/performance-prompt.md for the prompt format")
     if frame_problem:
         files.append("references/blocking.md for the keyframe")
     lines.append(

@@ -1,5 +1,14 @@
 # animation-studio
 
+## 0.3.2
+
+- Skill: the MiniMax H3 field format as a second way to write a speech shot on H3
+  routes (three fields, dialogue tag, single time points, no prohibitions), and vendor
+  guidance on first and last frames and on chained clips. Source: the capability notes
+  of rea-video (Apache-2.0), reworded. One test clip; see the README.
+- Guard: a prompt in the H3 field format on an H3 route passes the video check without
+  the four block labels. It must fill both sound fields and use time points, not ranges.
+
 ## 0.3.1
 
 From a third test (one character, two spoken lines) and a follow-up take.

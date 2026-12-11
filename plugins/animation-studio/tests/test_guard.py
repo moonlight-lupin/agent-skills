@@ -509,3 +509,46 @@ def test_nudge_fires_once_per_session_and_not_after_skill_load():
 def test_nudge_can_be_disabled():
     ctx = make(nudge=False)
     assert ctx.hooks["pre_llm_call"](session_id="s1", user_message="an AI short film please") is None
+
+
+# --- H3 field format -------------------------------------------------------
+
+H3_EP = "minimax/h3-max/reference-to-video"
+H3_PROMPT = (
+    "integrated_multimodal_description: [Shot 1] She lifts the phone. At 00:01.000, "
+    "(S1) says quietly <d>[English] I got the part.</d>\n"
+    "overall_soundscape: Her one line. City hum.\n"
+    "non_diegetic_music: N/A"
+)
+
+
+def test_h3_field_prompt_passes_without_the_four_blocks():
+    assert core.lint_video_request(H3_EP, {"prompt": H3_PROMPT, "image_url": "https://x/k.png"}) == []
+
+
+def test_h3_field_prompt_needs_both_sound_fields():
+    prompt = H3_PROMPT.replace("non_diegetic_music: N/A", "")
+    problems = core.lint_video_request(H3_EP, {"prompt": prompt, "image_url": "https://x/k.png"})
+    assert len(problems) == 1 and "non_diegetic_music:" in problems[0]
+
+
+def test_h3_field_prompt_refuses_time_ranges():
+    prompt = H3_PROMPT.replace("At 00:01.000,", "1.0-3.0 s:")
+    problems = core.lint_video_request(H3_EP, {"prompt": prompt, "image_url": "https://x/k.png"})
+    assert any("single time points" in p for p in problems)
+
+
+def test_h3_field_prompt_still_needs_a_frame():
+    problems = core.lint_video_request(H3_EP, {"prompt": H3_PROMPT})
+    assert len(problems) == 1 and "first frame" in problems[0]
+
+
+def test_field_format_on_another_model_is_checked_as_four_blocks():
+    problems = core.lint_video_request(
+        "bytedance/seedance-2.5/image-to-video", {"prompt": H3_PROMPT, "image_url": "https://x/k.png"})
+    assert any("block labels" in p for p in problems)
+
+
+def test_h3_lint_message_points_at_the_prompt_reference():
+    text = core.lint_message([(H3_EP, core.lint_h3_fields("integrated_multimodal_description: x"))])
+    assert "performance-prompt.md" in text and "blocking.md" not in text

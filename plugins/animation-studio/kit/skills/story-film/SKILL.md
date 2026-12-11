@@ -12,7 +12,7 @@ description: >-
 license: MIT
 compatibility: Needs the fal MCP server (bundled with this plugin). Blender is optional and comes from the separate animation-studio-blender plugin.
 metadata:
-  version: "0.3.1"
+  version: "0.3.2"
   author: moonlight-lupin
   tags: "video, animation, fal, blender, storytelling"
 ---
@@ -175,7 +175,9 @@ Never resubmit a job to check on it. Record each approved asset in the manifest.
 
 When the `animation-studio-guard` plugin is enabled it checks every video request made
 after this skill is loaded: a request with no keyframe or reference image, or whose
-prompt lacks the four block labels and a timed beat, is refused with the reason. Fix
+prompt lacks the four block labels and a timed beat, is refused with the reason (on a
+MiniMax H3 route the H3 field format in `references/performance-prompt.md` is accepted
+instead). Fix
 the request; do not rephrase around the check. Paid fal calls ask the user to approve.
 The guard checks the form of the request only. It cannot tell an approved keyframe from
 a portrait standing in for one, so the user's approval of the keyframe is the only

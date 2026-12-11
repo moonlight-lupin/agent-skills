@@ -137,6 +137,51 @@ by position in each list; Seedance routes use `@Image1`, `@Video1`, `@Audio1`.
 Write "[Name A] is Image 2" (or "@Image2") in block 1 so every later mention of the name
 resolves to that face.
 
+## The MiniMax H3 field format
+
+MiniMax publishes its own prompt format for the H3 family. On an H3 route a speech shot
+may be written this way instead of the four blocks; the guard accepts either. The rules
+below come from MiniMax's guides and third-party guides as collected by the rea-video
+project (Apache-2.0, github.com/JuneYaooo/rea-video, `capabilities/prompting.yaml`),
+reworded here. They were not tested by that project line by line.
+
+```text
+integrated_multimodal_description: Image 1 is the face sheet of the woman in the first
+frame; she keeps this face. [Shot 1] Locked-off medium close-up at night. She looks down
+at the phone in her hands, lips together. Her thumb presses the screen once and she
+lifts the phone toward her chin. At 00:01.000, as the phone stops rising, (S1) says
+quietly into the phone <d>[English] I got the part.</d> As the line ends her lips come
+together and she holds still, eyes on the phone.
+overall_soundscape: Her one quiet line. A distant city hum and a light wind.
+non_diegetic_music: N/A
+```
+
+- **Three fields, in English.** Picture and action; then ambient sound and effects in
+  one to four sentences; then music, or `N/A`. Fill both sound fields: an empty one
+  invites extra voices.
+- **The line goes in a tag.** `(S1) <d>[English] the words</d>`, one speaker number per
+  character for the whole film, delivery and action outside the tag. No ellipsis inside
+  it. A narrator is "says in an off-screen voiceover", with the visible mouth closed.
+- **Single time points, not ranges.** `At 00:03.500`, rising through the shot. A cut is
+  `[Shot 2] At 00:03.500, the camera cuts to: ...`, so a speech shot and its reaction
+  shot can be one generation. Give each shot at least two seconds.
+- **Say what is there, not what is absent.** A list of forbidden things brings them
+  into the clip. Write "lips together", not "no talking".
+- **Tie the line to a visible action**, more so with a voice reference, where the
+  wrong person may speak.
+- **Lines land late**: time them early and keep the action before them short.
+- First frame and reference material cannot be combined on MiniMax's own API. fal's
+  reference-to-video route accepts both; MiniMax's API refuses clips under 5 seconds,
+  fal's schema does not (read 2026-12-11).
+
+Tested once (2026-12-11, the prompt above with one more word in the line, 5 seconds, no
+voice reference): the transcript was the scripted line, once, with nothing else. "Hey"
+came 1.2 seconds after its time point and the rest of the line 1.5 seconds after that.
+The mouth was open for about 1.5 seconds outside the words, against 3 to 4 seconds in
+the 10-second four-block takes. That is the same share of the clip, so the shorter
+length explains the gain at least as well as the format does. Cuts inside one
+generation have not been tried.
+
 ## Prompt rewriting
 
 Some endpoints rewrite the prompt before generating (H3 routes require a
