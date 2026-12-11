@@ -15,6 +15,7 @@ KIT = ROOT / "kit"
 GUARD = ROOT / "guard"
 BLENDER = ROOT / "blender"
 SKILL = KIT / "skills" / "story-film"
+ONE_SHOT = KIT / "skills" / "one-shot-film"
 
 PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 MCP_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
@@ -103,6 +104,25 @@ def test_skill_frontmatter_meets_agent_skills_rules():
     for line in metadata.splitlines():
         value = line.split(":", 1)[1].strip()
         assert not value.startswith(("[", "{")), "portable skill metadata values must be strings"
+
+
+def test_one_shot_skill_frontmatter_and_references():
+    """It borrows story-film's reference files, so every one it names must exist there."""
+    fm = _frontmatter(ONE_SHOT / "SKILL.md")
+    assert re.search(r"^name: one-shot-film$", fm, re.M)
+    description = re.search(r"^description: >-\n((?:  .*\n?)+)", fm, re.M).group(1)
+    assert 1 <= len(" ".join(line.strip() for line in description.splitlines())) <= 1024
+    text = (ONE_SHOT / "SKILL.md").read_text(encoding="utf-8")
+    assert 'skill_view("animation-studio:story-film")' in text
+    for name in set(re.findall(r"references/([a-z-]+\.md)", text)):
+        assert (SKILL / "references" / name).is_file(), name
+    assert f'version: "{_json(KIT / "plugin.json")["version"]}"' in fm
+
+
+def test_guard_settings_cover_budget_mode():
+    manifest = (GUARD / "plugin.yaml").read_text(encoding="utf-8")
+    for key in ("budget_usd", "max_paid_calls", "unpriced_call_usd"):
+        assert re.search(rf"^  {key}:$", manifest, re.M), key
 
 
 def test_every_reference_the_skill_names_exists():

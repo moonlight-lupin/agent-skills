@@ -6,10 +6,13 @@ wires these functions to the hook surface.
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any, Iterable, Mapping
 
 SKILL_ID = "animation-studio:story-film"
+ONE_SHOT_SKILL_ID = "animation-studio:one-shot-film"
+SKILL_IDS = (SKILL_ID, ONE_SHOT_SKILL_ID)
 
 # The four block labels the story-film skill's performance prompt uses, in order.
 PROMPT_BLOCKS = (
@@ -42,7 +45,8 @@ NUDGE_TEXT = (
     "[animation-studio] This looks like a narrative video project. Before planning or "
     f"generating anything, load the production method with skill_view(\"{SKILL_ID}\") and "
     "follow its stages in order. Do not call a video model until the character references "
-    "and the shot's keyframe have been approved."
+    "and the shot's keyframe have been approved. If the user wants the whole film made in "
+    f"one run with questions only about the look, load skill_view(\"{ONE_SHOT_SKILL_ID}\") instead."
 )
 
 
@@ -170,16 +174,139 @@ def spend_message(requests: list[tuple[str, Mapping[str, Any]]], prior_calls: in
     )
 
 
+_COST_KEYS = frozenset({"cost", "cost_usd", "total_cost", "total_cost_usd", "billed_cost",
+                        "billed_amount", "charged_amount"})
+DEFAULT_CALL_CAP = 40
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip().lstrip("$").replace("US$", ""))
+        except ValueError:
+            return None
+    return None
+
+
+def parse_cost(result: Any) -> float | None:
+    """Best-effort read of the cost a fal tool result reports, in US dollars.
+
+    Returns ``None`` when the result names no cost. A ``total*`` field wins over
+    per-item fields so a batch is not counted twice.
+    """
+
+    if isinstance(result, str):
+        try:
+            result = json.loads(result)
+        except ValueError:
+            return None
+    totals: list[float] = []
+    items: list[float] = []
+
+    def walk(node: Any, depth: int) -> None:
+        if depth > 8:
+            return
+        if isinstance(node, Mapping):
+            for key, value in node.items():
+                name = str(key).lower()
+                amount = _number(value) if name in _COST_KEYS else None
+                if amount is not None and 0 <= amount < 10_000:
+                    (totals if name.startswith("total") else items).append(amount)
+                else:
+                    walk(value, depth + 1)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value, depth + 1)
+
+    walk(result, 0)
+    if totals:
+        return max(totals)
+    return sum(items) if items else None
+
+
+def settlements(tool_name: str, result: Any) -> list[tuple[str | None, str, float | None]]:
+    """Jobs whose outcome a fal tool result makes known: ``[(request_id, endpoint_id, cost)]``.
+
+    fal reports cost with the finished result, not at submission: ``submit_jobs`` returns
+    handles only, ``run_model`` may return ``processing``, and the figure arrives with a
+    later ``wait_for_jobs``. Some results (video, at the time of writing) name no cost at
+    all: those come back with ``cost`` ``None`` so the caller can apply a flat figure.
+    """
+
+    tool = fal_tool(tool_name)
+    if tool not in {"run_model", "wait_for_jobs"}:
+        return []
+    data = result
+    if isinstance(result, str):
+        try:
+            data = json.loads(result)
+        except ValueError:
+            data = None
+    if tool == "run_model":
+        if not isinstance(data, Mapping):
+            return [(None, "", None)]
+        if str(data.get("status", "")).lower() in {"processing", "pending", "submitted", "in_queue", "in_progress"}:
+            return []
+        rid = data.get("request_id")
+        return [(str(rid) if rid else None, str(data.get("endpoint_id") or ""), parse_cost(data))]
+    out: list[tuple[str | None, str, float | None]] = []
+    jobs = data.get("jobs") if isinstance(data, Mapping) else None
+    for job in jobs if isinstance(jobs, list) else []:
+        if not isinstance(job, Mapping):
+            continue
+        if str(job.get("status", "")).lower() != "completed" and not job.get("has_result"):
+            continue
+        rid = job.get("request_id")
+        out.append((str(rid) if rid else None, str(job.get("endpoint_id") or ""), parse_cost(job.get("result"))))
+    return out
+
+
+def budget_limits(budget_usd: Any, max_paid_calls: Any) -> tuple[float, int] | None:
+    """Return ``(budget, call cap)`` when budget mode is on, else ``None``.
+
+    Budget mode is on when either setting is positive. A dollar budget with no call cap
+    gets ``DEFAULT_CALL_CAP``, because the dollar figure depends on fal reporting a cost.
+    """
+
+    budget = _number(budget_usd) or 0.0
+    calls = _number(max_paid_calls) or 0.0
+    if budget <= 0 and calls <= 0:
+        return None
+    return max(budget, 0.0), int(calls) if calls > 0 else DEFAULT_CALL_CAP
+
+
+def budget_block(limits: tuple[float, int], spent: float, calls: int, new_calls: int) -> str | None:
+    """The refusal text when a call would pass the user's ceiling, else ``None``."""
+
+    budget, cap = limits
+    if budget > 0 and spent >= budget:
+        reason = f"reported spend is US${spent:.2f} of the US${budget:.2f} budget"
+    elif calls + new_calls > cap:
+        reason = f"{calls} paid generations are made and the limit is {cap}"
+    else:
+        return None
+    return (
+        f"animation-studio stopped paid generation: {reason}. Do not retry and do not look "
+        "for another way to generate. Assemble what is approved so far, write the report, "
+        "and tell the user the ceiling was reached; only they can raise it."
+    )
+
+
 def wants_nudge(user_message: str) -> bool:
     return bool(_INTENT_RE.search(user_message or ""))
 
 
 def loads_skill(tool_name: str, args: Mapping[str, Any] | None) -> bool:
-    """True when a tool call loads the story-film skill."""
+    """True when a tool call loads one of this plugin's film skills."""
 
     if "skill" not in (tool_name or "").lower() or not isinstance(args, Mapping):
         return False
-    return any(isinstance(value, str) and SKILL_ID in value for value in args.values())
+    return any(isinstance(value, str) and any(skill in value for skill in SKILL_IDS)
+               for value in args.values())
 
 
 def normalise_lint_mode(value: Any) -> str:

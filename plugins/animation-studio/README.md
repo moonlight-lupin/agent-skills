@@ -16,7 +16,7 @@ discovers all of them when the folder is in `plugins/`; you enable the ones you 
 
 | Part | Hermes name | Kind | Provides |
 |---|---|---|---|
-| `kit/` | `animation-studio` | portable, no Python | skill `animation-studio:story-film`; MCP server `fal` |
+| `kit/` | `animation-studio` | portable, no Python | skills `animation-studio:story-film` and `animation-studio:one-shot-film`; MCP server `fal` |
 | `guard/` | `animation-studio-guard` | native | hooks `pre_llm_call`, `pre_tool_call`, `post_tool_call` |
 | `blender/` | `animation-studio-blender` | portable, no Python, optional | MCP server `blender` |
 
@@ -40,6 +40,45 @@ user approves before the next one spends money:
 6. Generate and review: cheap draft, then final, reshoot by shot number.
 7. Sound and cut: music first, shots cut to it.
 
+### One-shot mode
+
+`animation-studio:one-shot-film` runs the same method in one go, for a longer film made of
+several joined shots. It asks one round of questions about the look (rendering style,
+palette, light, lens, characters' look, format, budget), then plans, generates, checks,
+retries within fixed limits, cuts to music and delivers a film with a report. It asks
+nothing about the story. Photoreal is the default; stylised looks are supported. It uses
+Blender for blocking when it can be reached (from the command line on the same machine,
+which takes seconds, or through the `blender` tools), and generated layout frames
+otherwise.
+
+The model is its own approver in this mode. It checks stills and frames pulled from each
+clip, not motion or sound, and the report lists every asset it accepted with a doubt.
+Treat the result as a first cut nobody has watched.
+
+Tested so far, by hand with the skill's method rather than unattended:
+
+- one 15-second single-shot clip, made twice (with and without a Blender layout) from
+  supplied photos, first take each, about US$1.28 per version;
+- one 28-second scene of three chained shots, two characters and two spoken lines,
+  built from character sheets, about US$3.93 including one redo.
+
+The second test produced the rules on character sheets, body proportions, eyelines
+across a cut, and checking speech by transcript. Its faults (a level eyeline on a
+standing character, an invented off-screen line, one voice for two people) are the
+reason those rules exist; the scene was not regenerated after they were written.
+**An unattended run in Hermes has not been done yet.**
+
+An unattended run cannot answer a spend prompt, so one-shot mode needs the guard's
+budget mode:
+
+```bash
+hermes plugins config animation-studio-guard   # set budget_usd, max_paid_calls, unpriced_call_usd
+```
+
+fal reports a cost with image results but not with video results (as tested). Set
+`unpriced_call_usd` to about the price of one clip so videos count against the dollar
+budget; otherwise only `max_paid_calls` limits them.
+
 ### The MCP servers
 
 | Server | Transport | Notes |
@@ -57,10 +96,16 @@ camera paths and a room that is identical from shot to shot.
 | `pre_llm_call` | Once per session, when the request looks like a narrative video project, tells the model to load the skill. Plugin skills are not listed in the system prompt, so weaker models do not find it unaided. | `nudge` (default `true`) |
 | `pre_tool_call` | After the skill is loaded in a session, refuses a fal video request that has no keyframe or reference image, uses a text-to-video endpoint, or whose prompt lacks the four block labels and timed beats. The refusal names what to fix. | `lint`: `skill` (default), `always`, `off` |
 | `pre_tool_call` | Sends every fal generation call (`run_model`, `submit_jobs`) to Hermes's approval prompt with the endpoints and the session's running count. Fails closed where nobody can answer. | `approve_spend` (default `true`) |
+| `pre_tool_call` | Budget mode. With a ceiling set, paid calls are not prompted: they are allowed until the cost fal reports reaches `budget_usd` or the number of paid generations reaches `max_paid_calls`, then refused. Per session; the method check still applies. | `budget_usd` (default `0`, off), `max_paid_calls` (default `0`; `40` when only `budget_usd` is set), `unpriced_call_usd` (default `0`) |
 | `post_tool_call` | Keeps a ledger of fal generation calls (time, session, endpoints, status) in plugin state, capped at 500 entries. A refused call is not recorded; a call that returned an error is recorded as `error` and left out of the session count. No prompts or media URLs are stored. | — |
 
 Every hook fails open: an error inside one never blocks a tool call. Read-only fal tools
 (model search, estimates, job polling) are never prompted or blocked.
+
+Budget mode replaces your per-call approval with a standing one, for every session
+until you set it back to 0. The dollar figure depends on fal's result naming a cost;
+the guard reads it from `run_model` results and from `wait_for_jobs` when a job
+finishes, once per job. A result with no cost counts as `unpriced_call_usd`. So set both, and treat `max_paid_calls` as the hard stop.
 
 The method check looks at the form of a request, not at the picture. It cannot tell an
 approved keyframe from a portrait used in its place, so approving each keyframe stays

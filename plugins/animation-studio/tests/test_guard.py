@@ -315,6 +315,148 @@ def test_refusal_names_only_the_file_that_fixes_it():
     assert both.index("performance-prompt.md") < both.index("blocking.md")
 
 
+# --- budget mode --------------------------------------------------------------------
+
+
+RUN = "mcp__fal__run_model"
+IMG = {"endpoint_id": "google/nano-banana-3", "input": {"prompt": "portrait"}}
+
+
+def paid(ctx, result="{}", session="s1", args=IMG):
+    ctx.hooks["post_tool_call"](tool_name=RUN, args=args, result=result, task_id=session, status="ok")
+
+
+def test_budget_mode_allows_without_a_prompt_under_the_ceiling():
+    """An unattended run cannot answer a prompt; the ceiling the user set is the approval."""
+    ctx = make(budget_usd=5)
+    assert ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1") is None
+
+
+def test_budget_mode_refuses_once_reported_spend_reaches_the_budget():
+    ctx = make(budget_usd=0.30)
+    paid(ctx, '{"cost": 0.168}')
+    assert ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1") is None
+    paid(ctx, '{"cost": 0.186}')
+    result = ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1")
+    assert result["action"] == "block" and "US$0.35 of the US$0.30" in result["message"]
+    assert ctx.state.data["ledger"][0]["cost_usd"] == 0.168
+
+
+WAIT = "mcp__fal__wait_for_jobs"
+IMG_JOB = {"index": 0, "endpoint_id": "google/nano-banana-3/edit", "request_id": "r1", "status": "completed",
+           "has_result": True, "result": {"images": [], "usage": {"cost": 0.076}}}
+VID_JOB = {"index": 1, "endpoint_id": I2V, "request_id": "r2", "status": "completed", "has_result": True,
+           "result": {"video": {"url": "u"}, "timings": {"inference": 15.9}}}
+
+
+def waited(ctx, jobs, session="s1"):
+    import json
+    ctx.hooks["post_tool_call"](tool_name=WAIT, args={"jobs": []}, result=json.dumps({"jobs": jobs}),
+                                task_id=session, status="ok")
+
+
+def test_cost_that_arrives_with_wait_for_jobs_is_counted_once():
+    """submit_jobs returns handles only; fal reports the cost with the finished result,
+    and the same finished job can be read again."""
+    ctx = make(budget_usd=0.10)
+    batch = {"requests": [dict(IMG)]}
+    ctx.hooks["post_tool_call"](tool_name="mcp__fal__submit_jobs", args=batch, result='{"jobs": []}',
+                                task_id="s1", status="ok")
+    assert ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1") is None
+    waited(ctx, [IMG_JOB]); waited(ctx, [IMG_JOB])
+    assert ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1") is None      # 0.076 < 0.10
+    waited(ctx, [dict(IMG_JOB, request_id="r9")])
+    result = ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1")
+    assert result["action"] == "block" and "US$0.15 of the US$0.10" in result["message"]
+    settled = [e for e in ctx.state.data["ledger"] if e["status"] == "settled"]
+    assert len(settled) == 2 and settled[0]["cost_usd"] == 0.076
+
+
+def test_job_still_running_is_not_settled():
+    ctx = make(budget_usd=0.05, unpriced_call_usd=1)
+    waited(ctx, [dict(VID_JOB, status="pending", has_result=False, result=None)])
+    assert ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1") is None
+
+
+def test_unpriced_result_counts_the_flat_figure():
+    """The video result in the field test named no cost; without a flat figure a film's
+    most expensive calls would never move the dollar budget."""
+    ctx = make(budget_usd=2, unpriced_call_usd=1.2)
+    waited(ctx, [VID_JOB])
+    assert ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1") is None      # 1.20 < 2
+    waited(ctx, [dict(VID_JOB, request_id="r3")])
+    result = ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1")
+    assert result["action"] == "block" and "US$2.40 of the US$2.00" in result["message"]
+
+
+def test_run_model_still_processing_is_settled_later_not_twice():
+    ctx = make(budget_usd=0.05)
+    ctx.hooks["post_tool_call"](tool_name=RUN, args=IMG, result='{"status": "processing", "request_id": "r1"}',
+                                task_id="s1", status="ok")
+    assert ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1") is None
+    waited(ctx, [IMG_JOB])
+    assert ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1")["action"] == "block"
+
+
+def test_budget_without_readable_cost_still_stops_at_the_call_cap():
+    """If fal's result names no cost the dollar figure never moves, so a call cap must apply."""
+    ctx = make(budget_usd=5)
+    for _ in range(core.DEFAULT_CALL_CAP):
+        paid(ctx, '{"images": []}')
+    result = ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1")
+    assert result["action"] == "block" and "limit is 40" in result["message"]
+
+
+def test_call_cap_counts_a_batch_before_it_is_sent():
+    ctx = make(max_paid_calls=3)
+    paid(ctx); paid(ctx)
+    batch = {"requests": [dict(IMG), dict(IMG)]}
+    assert ctx.hooks["pre_tool_call"](tool_name="mcp__fal__submit_jobs", args=batch, task_id="s1")["action"] == "block"
+    assert ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1") is None
+
+
+def test_budget_is_per_session():
+    ctx = make(max_paid_calls=1)
+    paid(ctx, session="s1")
+    assert ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1")["action"] == "block"
+    assert ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s2") is None
+
+
+def test_budget_mode_still_lints_video_requests():
+    """A ceiling replaces the spend prompt, never the method check."""
+    ctx = make(budget_usd=5, lint="always")
+    bad = {"endpoint_id": I2V, "input": {"prompt": "no blocks", "image_url": "u"}}
+    result = ctx.hooks["pre_tool_call"](tool_name=RUN, args=bad, task_id="s1")
+    assert result["action"] == "block" and "block labels" in result["message"]
+
+
+def test_budget_off_keeps_the_approval_prompt():
+    ctx = make(budget_usd=0, max_paid_calls=0)
+    assert ctx.hooks["pre_tool_call"](tool_name=RUN, args=IMG, task_id="s1")["action"] == "approve"
+
+
+@pytest.mark.parametrize("result,expected", [
+    ('{"cost": 0.168}', 0.168),
+    ('{"total_cost": 0.5, "jobs": [{"cost": 0.2}, {"cost": 0.3}]}', 0.5),
+    ('{"jobs": [{"cost": 0.2}, {"billed_cost": "0.3"}]}', 0.5),
+    ({"result": {"cost_usd": "$0.07"}}, 0.07),
+    ('{"images": [{"url": "u"}], "cost": true}', None),
+    ("not json", None),
+    ("", None),
+])
+def test_parse_cost(result, expected):
+    got = core.parse_cost(result)
+    assert got == expected or (got is not None and abs(got - expected) < 1e-9)
+
+
+def test_one_shot_skill_load_turns_the_lint_on():
+    ctx = make()
+    ctx.hooks["post_tool_call"](tool_name="skill_view", args={"name": core.ONE_SHOT_SKILL_ID}, result="", task_id="s1")
+    result = ctx.hooks["pre_tool_call"](
+        tool_name=RUN, args={"endpoint_id": T2V, "input": {"prompt": "a cat"}}, task_id="s1")
+    assert result["action"] == "block"
+
+
 def test_ledger_holds_no_prompts_or_urls():
     """Prompts and media URLs can be private; the ledger keeps endpoints only."""
     ctx = make()

@@ -12,7 +12,7 @@ description: >-
 license: MIT
 compatibility: Needs the fal MCP server (bundled with this plugin). Blender is optional and comes from the separate animation-studio-blender plugin.
 metadata:
-  version: "0.2.2"
+  version: "0.3.0"
   author: moonlight-lupin
   tags: "video, animation, fal, blender, storytelling"
 ---
@@ -109,6 +109,9 @@ per character and in this order:
 - a **hero still** at 2K or higher, lit neutrally, with skin described in six layers
   rather than one adjective (real skin is not one colour);
 - a **turnaround** made by *editing* the approved hero still, not by re-rolling from text;
+- for any film of more than one shot, a **face sheet** and a **body sheet** per character,
+  used as references in every keyframe and clip. The build is written as specifically
+  as the face, and the body sheet wears fitted clothes so real proportions carry through;
 - an **emotion set**: the same face as separate stills for the emotions the story needs,
   each made by editing the hero still.
 
@@ -193,6 +196,9 @@ Reject a clip, and say which line failed, when:
 - the camera drifts or moves without a reason the shot table gives;
 - anything morphs, pops or changes state inside the clip;
 - a spoken line is garbled, mistimed, or the mouth does not match it;
+- the transcript of a speech clip has words that are not in the script, or the line twice;
+- two people who are talking do not look at where the other's eyes are;
+- a body does not match its body sheet;
 - the skin is uniform, waxy or over-smoothed in close-up.
 
 One failed line usually has one fix: identity → stronger or fewer references; overacting →

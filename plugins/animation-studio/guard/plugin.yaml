@@ -1,5 +1,5 @@
 name: animation-studio-guard
-version: 0.2.2
+version: 0.3.0
 manifest_version: 2
 description: >-
   Hooks for the animation-studio plugin: points the model at the story-film skill,
@@ -27,4 +27,16 @@ config_schema:
   approve_spend:
     type: bool
     default: true
-    description: Ask the user before each fal.ai call that generates media.
+    description: Ask the user before each fal.ai call that generates media. Ignored in budget mode.
+  budget_usd:
+    type: float
+    default: 0
+    description: "Budget mode for unattended runs: a spending ceiling in US dollars per session. Above 0, paid calls are not prompted; they are allowed until the cost fal reports reaches this figure, then refused. 0 turns it off."
+  unpriced_call_usd:
+    type: float
+    default: 0
+    description: "Budget mode: what to count, in US dollars, for a finished generation whose result names no cost (video results did not, when tested). 0 counts nothing for them, so set this to the price of one clip to keep the dollar budget meaningful."
+  max_paid_calls:
+    type: int
+    default: 0
+    description: "Budget mode: the most paid generations per session. With budget_usd set and this at 0, the limit is 40. Above 0 on its own, it also turns budget mode on."

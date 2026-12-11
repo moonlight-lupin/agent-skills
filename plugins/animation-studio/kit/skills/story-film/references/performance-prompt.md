@@ -70,6 +70,34 @@ clips to roughly 4–10 seconds; longer timelines are followed less faithfully.
 - For a consistent voice across shots, pass a short reference audio clip of the
   character's voice where the endpoint accepts one; otherwise expect the voice to vary
   and plan to replace dialogue in post.
+- **Two characters need two voices.** Without a voice reference, describe each voice
+  differently and keep the description word for word in every one of that character's
+  shots (pitch, pace, texture: "low, slow, a little hoarse" against "light, quick,
+  breathy"). In testing, two women given only "soft female voice" came back as one voice.
+- **The model speaks any sentence it can find.** Put no sentence in the prompt that
+  could be said aloud except the line itself. Do not describe what the listener has
+  just been told ("she has been told that she was the better one today" was spoken by
+  an off-screen voice as "He was the better one today"). Describe the listener's state
+  instead ("she has just heard something she did not expect"), and add: "The only words
+  in this clip are her one line. Before and after it nobody speaks; no off-screen voice."
+- **Speech lands late.** Lines started about one second after the timed beat. Leave
+  1.5 seconds of silent action after every line, and never put a line in the last two
+  seconds of a clip.
+
+### Check every speech clip by transcript
+
+Frames cannot show what was said. Run each clip with a line through a speech-to-text
+model (`recommend_model`, operation `speech-to-text`, with timestamps and speaker
+labels; it costs a fraction of a cent) and compare with the script:
+
+- the words are the scripted line and nothing else;
+- it is said once;
+- it starts and ends inside the clip, with silence after it;
+- in a scene with two speakers, the speaker labels differ.
+
+A clip with extra or repeated words fails and is regenerated, or the extra words are
+cut out in the edit (see `story-and-sound.md`, Assembly). Transcribe the finished film
+too: that is the only proof a muted passage stayed muted.
 
 ## Reference labels differ by model
 

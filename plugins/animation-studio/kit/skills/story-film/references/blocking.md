@@ -6,9 +6,24 @@ that layout into the real first frame. The video model then only has to add move
 
 ## Route A — Blender graybox ("white model")
 
-Use when the `blender` MCP tools are offered (Blender is installed, open, and its MCP
-add-on is connected) or `blender` runs from the command line (`blender -b -P script.py`
-runs a Python script without opening the window).
+Use when Blender can be reached. Pick the route in this order:
+
+1. **Blender on this machine, from the command line.** Fastest and needs no add-on:
+   write one Python script that builds the set, the mannequins and the cameras and
+   renders the stills, then run it without the window: `blender -b -P script.py -- <output folder>`.
+   A studio with a posed mannequin and two stills rendered in about 9 seconds this
+   way. If `blender` is not on the PATH, look in the usual install folder (on Windows,
+   `C:\Program Files\Blender Foundation\Blender <version>\blender.exe`). Start from an
+   empty scene (`bpy.ops.wm.read_factory_settings(use_empty=True)`), use EEVEE, save
+   the `.blend` at the end. Pass output paths with forward slashes.
+2. **The `blender` MCP tools, Blender on this machine.** Use when the user wants to
+   watch or adjust the scene in the open Blender window.
+3. **The `blender` MCP tools, Blender on another computer over a tunnel.** It works but
+   is slow (one frame took 16 minutes and 11 scripts in testing), and files stay on
+   the other computer. Use it only when Blender is nowhere else.
+
+On a long Windows path a command-line tool can fail to open a file that exists. Copy
+inputs to a short folder first and work there.
 
 With the MCP tools: call `get_scene_info` first, build with `execute_blender_code`
 (Python using `bpy`; keep each call small, one step at a time), and look at the result
@@ -73,8 +88,15 @@ Partly in frame: [things that anchor the picture but may be cut by the edge]
 Outside the frame: [things deliberately left out]
 Face size: [head as a share of frame height, e.g. about one half]
 Eyes on: [the object or person, which must be in "whole" or "partly"]
+Eyeline: [where the eyes point in the frame and how steeply, e.g. down 25 degrees to frame left]
+Camera: [height above the floor, tilt up or down, lens]
 ```
 
+- **Mirrors and glass.** If a mirror, window or polished floor is in frame, the list
+  says what it reflects. A person in front of a mirror has a reflection, showing their
+  back when they face the camera, in line with them and the camera. A keyframe with a
+  mirror and no reflection fails; so does a reflection standing somewhere the camera
+  angle cannot explain. If the reflection is not wanted, take the mirror out of the set.
 - Whatever the eyes are on belongs in the frame. A reading close-up whose page is
   outside the frame cannot show what he reads.
 - Name what an object rests on. A page that is whole in frame while its table is
@@ -84,6 +106,19 @@ Eyes on: [the object or person, which must be in "whole" or "partly"]
   together, move the camera back and use a longer lens: in one test 3 m at 100 mm
   held the head and a whole page.
 - If the list cannot be met in one frame, it is two shots.
+- **Eyelines must agree across a cut.** When two people talk, each close-up's eyeline
+  points at where the other person's eyes are. If one sits and one stands, the seated
+  one looks up and the standing one looks steeply down, and the close-up of the
+  standing one is shot from low (about the seated person's eye height, tilted up),
+  showing a little under the chin and the upper room behind. Write the height of each
+  person's eyes in the shot table, and derive each close-up's camera height, tilt and
+  eyeline from those numbers. Check the two close-ups side by side before making
+  either clip: a level eyeline on a standing figure makes the seated one seem to
+  stand. This was the main fault in a test scene.
+- **A mannequin layout is for wide and medium shots.** In a close-up the mannequin is
+  a sphere and tells the image model nothing; a limb left over from the wide pose can
+  block the lens. For close-ups take only numbers from the 3D scene (camera height,
+  distance, tilt, lens, what is behind the head) and write them into the keyframe prompt.
 
 Route B uses the same list: check the generated layout against it.
 
@@ -157,6 +192,10 @@ real facial detail into the video model.
 - **Focus pull**: first frame sharp on A with B soft, last frame the reverse. Same
   composition, only focus differs. Make the last frame by editing the first.
 - **A move that must land somewhere exact**: a push-in ending on a specific close-up.
+- **Any camera move that matters.** A move asked for only in words is often ignored: a
+  slow half-metre push-in written into the timed beats came back as a static camera.
+  Render the camera's end position in Blender, make the last frame from it, and pass
+  both frames.
 - **A pose that must be reached**: a hand that ends on a door handle.
 
 Skip it otherwise; a forced last frame on a shot that did not need one makes motion stiff.
@@ -167,6 +206,17 @@ For shots that continue an action, use the last frame of the approved previous c
 reference (some models return it directly; otherwise extract it with ffmpeg) alongside
 the hero stills. Do not use it as the *only* identity reference: small errors compound
 down a chain of clips, so always re-anchor to the bible.
+
+The same last frame is the reference for a cut to a new angle in the same scene: "Image 1
+is the last frame of the previous shot; make the close-up of the woman at its left, same
+room, clothes, light and the bottle she holds". In testing this kept room, clothes and
+props across a wide shot and two close-ups. Small garment details still drift (a
+neckline changed), so name each garment and point at the body sheet.
+
+Light asked for in words is often overruled: three keyframes asked for faces in shadow
+with rim light from behind and all came back lit from the front. If the light matters
+to the scene, light the 3D layout that way, or check it as a row of the frame list and
+retry.
 
 ## Feeding motion to the video model
 

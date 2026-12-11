@@ -159,7 +159,7 @@ Or copy/symlink `plugins/skill-governance/` into `~/.hermes/plugins/` (or your p
 
 ### animation-studio
 
-A three-part Hermes plugin for narrative AI video. `kit/` is a portable package with the `animation-studio:story-film` skill and the `fal` MCP server (remote; API key or browser sign-in). `blender/` is an optional package with the `blender` MCP server (`uvx blender-mcp`, marked `untrusted`), to enable only on a machine with Blender. `guard/` is a native plugin whose hooks point the model at the skill, refuse fal video requests that skip the approved keyframe or the four-block timed performance prompt, send every fal generation call to the approval prompt, and keep a ledger of them.
+A three-part Hermes plugin for narrative AI video. `kit/` is a portable package with the `animation-studio:story-film` skill, the `animation-studio:one-shot-film` skill (a longer film in one run, asking only about the look) and the `fal` MCP server (remote; API key or browser sign-in). `blender/` is an optional package with the `blender` MCP server (`uvx blender-mcp`, marked `untrusted`), to enable only on a machine with Blender. `guard/` is a native plugin whose hooks point the model at the skill, refuse fal video requests that skip the approved keyframe or the four-block timed performance prompt, send every fal generation call to the approval prompt, and keep a ledger of them.
 
 ```bash
 cp -r plugins/animation-studio ~/.hermes/plugins/

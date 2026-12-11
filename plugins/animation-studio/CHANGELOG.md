@@ -1,5 +1,36 @@
 # animation-studio
 
+## 0.3.0
+
+- New skill `animation-studio:one-shot-film`: a longer multi-shot film in one run from
+  the user's story, with one round of questions about the look only. Self-checks with
+  retry limits replace the approval gates; ends with a cut to music and a report.
+  Photoreal by default, other styles supported; Blender blocking when available.
+  Tested on one 15-second single-shot clip; chained shots not yet run.
+- Guard: budget mode (`budget_usd`, `max_paid_calls`) for unattended runs. Under the
+  ceiling paid calls are allowed without a prompt; at it they are refused. Ledger
+  entries gain `cost_usd` where fal's result names a cost.
+- Guard: loading either skill turns the video-request check on; the nudge names both.
+- Guard: costs are read when a job finishes (`run_model` result or a later
+  `wait_for_jobs`), once per job. New setting `unpriced_call_usd` for results that name
+  no cost, which video results did not.
+- Skill: Blender from the command line on the same machine is the first blocking route;
+  the tunnel route to another computer is the last.
+- Skill: rules for photos the user supplies (consent first, photos replace the hero
+  still, two or three references, likeness is the user's to judge).
+- Skill: a mirror in frame must show a correct reflection; a camera move that matters
+  gets a last frame.
+- Skill, from a three-shot two-character test with speech: a face sheet and a body
+  sheet per character before any keyframe; the build written as specifically as the
+  face, in fitted clothes, confirmed by the user against supplied photos; eyeline and
+  camera height in the frame list, with close-up pairs checked together; mannequin
+  layouts for wide and medium shots only.
+- Skill, speech: nothing speakable in the prompt except the line; a distinct voice
+  description per character; lines land about a second late; every speech clip and the
+  finished film are checked by transcript; no time-varying loudness normaliser.
+- Routing: H3 Max reference-to-video speaks quoted lines; Seedance 2.5 priced about
+  six times higher for the same clip.
+
 ## 0.2.2
 
 From the first completed graybox render (Blender on a second computer, safe mode on).

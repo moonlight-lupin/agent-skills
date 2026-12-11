@@ -35,6 +35,29 @@ again. Do not rewrite the anchor to match what the model produced: every prompt 
 already used the old wording would then describe a different person. If the user
 prefers the image, they change the anchor, and assets made from the old one are remade.
 
+## When the user supplies photos of the character
+
+Photos of a real person are that person's likeness. Before uploading or generating
+anything, confirm the person is the user or has agreed, and stop if not. This applies
+however the user describes the photos ("a character", "a model").
+
+With consent, the photos replace the hero still; do not generate a new one, because a
+generated face is a step away from the real one.
+
+- Choose two or three as identity references: a front view of the face, a close view
+  of the face, and one that shows the whole body. More references dilute each other.
+  Leave out photos where the face is small, turned away or covered.
+- Write the anchor from the photos as usual (what a camera sees), and decide the
+  film's wardrobe separately.
+- In every prompt say what the photos are for: "Images 1 to 3 are the same woman: use
+  them only for her identity (face, hair, skin tone, build). Do not copy the clothes,
+  props or backgrounds of the reference photos."
+- Run the identity check after each edit against the front photo. Report consistency
+  of features (hair, face shape, marks, build). Whether it reads as the person is for
+  the user and that person to judge: do not state that the likeness is good.
+- Keep the photos and everything made from them inside the project folder, and do not
+  describe or name the person beyond what the user said.
+
 ## 2. Hero still
 
 One neutral portrait per character: chest-up, eye level, soft even light, plain
@@ -112,8 +135,42 @@ that are not fixed in place will wander between shots. Name few, place each one.
 Make it by **editing the hero still** ("same person, same light, now three-quarter left /
 profile / full body standing"), not by generating from the anchor text. Text re-rolls
 produce a cousin, not the same person. Front, three-quarter, profile and one full-body
-view are enough. Skip the turnaround when every shot shows the character from the front or three-quarter. A single sheet image is convenient to look at; separate full-frame views
-give the video model more pixels per face, so keep those as the actual references.
+view are enough. Skip the turnaround when every shot shows the character from the front or three-quarter.
+
+### Character sheets
+
+For a film of more than one shot, or any film with two or more characters, make two
+sheets per character before any keyframe, and pass them as references to every keyframe
+and every clip that character is in:
+
+- **Face sheet**, 16:9, six cells: top row neutral (front, three-quarter, profile);
+  bottom row the three held-in expressions the story needs most (for example hurt and
+  hiding it, surprised and touched, a small closed-mouth smile). Head and shoulders,
+  the head filling most of each cell.
+- **Body sheet**, 16:9, four full-body views side by side: front, three-quarter, side,
+  back. Same clothes, hair and proportions in all four. This is also the wardrobe
+  reference: say in later prompts "take the clothes from the body sheet".
+
+In testing, a face sheet and a body sheet per character held two women's faces, hair
+and clothes across a wide shot and two close-ups, each sheet made in one take. Check
+the sheets as one image against the anchor (and the photos, when supplied) before
+anything is built from them: an error in a sheet is copied into every shot.
+
+**Bodies are part of identity.** A generic body under the right face reads as a
+different person. Write the build in the anchor as specifically as the face (shoulders,
+bust, waist, hips, leg length, height), never as one word such as "slim". When the user
+supplied photos:
+
+- put the photos that show the body first in the reference list, and say that the
+  body's real proportions must be matched and must not be slimmed, flattened,
+  averaged or idealised;
+- dress the character in fitted clothes for the sheet. Loose clothes hide the figure,
+  and the model then fills in an average one. Fitted does not mean revealing: plain
+  sportswear is enough;
+- add a "body" row to the check table and ask the user to confirm the body sheet
+  against the photos. In testing the first body sheets passed the face check and were
+  rejected by the user as "not representative": both had been written as "slim build"
+  in loose clothes.
 
 ## 4. Emotion set
 
@@ -144,8 +201,9 @@ approving it. Reject any that changed the face to get the expression.
 ## 5. Using the bible per shot
 
 Video models take a limited number of references (see `fal-routing.md`), and every extra
-image dilutes the others. Per shot, per character, pass: the hero still or the best-angle
-turnaround view, plus the one or two emotion stills that shot needs. Not the whole set.
+image dilutes the others. Per shot, per character, pass the face sheet and the body
+sheet (a close-up needs only the face sheet). Without sheets, pass the hero still or the
+best-angle turnaround view, plus the one or two emotion stills that shot needs.
 Add the situational skin layer (layer 6) in the shot's keyframe prompt, never by changing
 the hero still.
 

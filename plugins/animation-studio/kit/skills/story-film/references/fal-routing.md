@@ -36,6 +36,14 @@ Notes on the reference routes:
 - **Values are case sensitive and differ per endpoint.** One endpoint wants `"480P"`,
   another `"480p"`. Copy each value from that endpoint's schema, never from another
   endpoint's request.
+- **Speech.** `minimax/h3-max/reference-to-video` speaks a quoted line from the prompt
+  and moves the lips with it (tested 2026-12-11, two close-ups, one line each), so a
+  dialogue shot does not need a different model. The Seedance 2.5 routes were priced at
+  about US$4.64 for one 10-second 720p clip against US$0.81 on H3 Max, and fal's notes
+  say they often reject inputs with faces: estimate before choosing them.
+- **Sheets as references.** Pass the keyframe as `image_url` and the character sheets
+  as `reference_image_urls`; say in the prompt which image is whose face sheet and
+  body sheet. References beyond the included allowance add a little to the price.
 - **Voice.** A voice reference is a short audio clip passed as reference audio
   (`audio_urls` on Seedance, called `@Audio1`; `reference_audio_urls` on H3, called
   `Audio 1`) with a line in the prompt saying whose voice it is. Without one, expect the

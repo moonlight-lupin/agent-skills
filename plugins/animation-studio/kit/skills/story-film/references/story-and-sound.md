@@ -79,7 +79,10 @@ breakdown credits that for much of the emotional effect. So:
 ## Assembly
 
 ffmpeg is enough: trim each clip to its table duration, concatenate, lay the music, mix
-dialogue and ambience, add short fades only where the music asks for them. Normalise
-loudness at the end. Burn in titles or subtitles here, never in a video prompt, because
+dialogue and ambience, add short fades only where the music asks for them. To remove an
+unwanted sound, replace that stretch with room tone from elsewhere in the clip, or cut
+it out; do not just turn it down. Set loudness with one fixed gain for the whole film.
+A normaliser that adjusts over time (ffmpeg's `loudnorm` in its default mode) lifts
+quiet passages, and brought back a line that had been turned down to near silence. Burn in titles or subtitles here, never in a video prompt, because
 models misspell text. Then watch the whole cut with sound before calling it finished, and
 note any shot that now feels wrong in context for a reshoot.
