@@ -70,19 +70,31 @@ clips to roughly 4–10 seconds; longer timelines are followed less faithfully.
 - For a consistent voice across shots, pass a short reference audio clip of the
   character's voice where the endpoint accepts one; otherwise expect the voice to vary
   and plan to replace dialogue in post.
-- **Two characters need two voices.** Without a voice reference, describe each voice
-  differently and keep the description word for word in every one of that character's
-  shots (pitch, pace, texture: "low, slow, a little hoarse" against "light, quick,
-  breathy"). In testing, two women given only "soft female voice" came back as one voice.
+- **Two characters need two voice references.** A description alone does not separate
+  voices: two women described as "soft low" and "light, higher-pitched, slightly
+  breathy" still came back tagged as one speaker, about 199 Hz against 225 Hz. Make
+  one short voice clip per speaking character before any speech shot (a text-to-speech
+  model with two clearly different voices, 3 to 10 seconds each, saying a neutral
+  sentence that is not in the script), get the user's choice where there is a user,
+  and pass that character's clip as reference audio in every shot where she speaks
+  (see `fal-routing.md`, Voice), with the line "Audio 1 is her voice". Keep a written
+  voice description as well, word for word in each of her shots. For a real person,
+  use only a voice that person agreed to; never imitate their real voice from recordings
+  without their consent.
 - **The model speaks any sentence it can find.** Put no sentence in the prompt that
   could be said aloud except the line itself. Do not describe what the listener has
   just been told ("she has been told that she was the better one today" was spoken by
   an off-screen voice as "He was the better one today"). Describe the listener's state
   instead ("she has just heard something she did not expect"), and add: "The only words
   in this clip are her one line. Before and after it nobody speaks; no off-screen voice."
-- **Speech lands late.** Lines started about one second after the timed beat. Leave
-  1.5 seconds of silent action after every line, and never put a line in the last two
-  seconds of a clip.
+- **Speech lands late.** Lines started 1 to 2.6 seconds after their timed beat. Time
+  the line early and leave at least 3 seconds of silent action after it; never time a
+  line to start in the last 5 seconds of a clip. A 10-second clip holds one short
+  line, timed to start by 5 seconds.
+- **Mouths move when nobody speaks.** A character waiting to speak was drawn mouthing
+  words for three seconds of silence. For every silent beat write "lips closed", and
+  put any breath through the nose. Ask for parted lips only inside the beat that holds
+  the line.
 
 ### Check every speech clip by transcript
 
@@ -93,10 +105,15 @@ labels; it costs a fraction of a cent) and compare with the script:
 - the words are the scripted line and nothing else;
 - it is said once;
 - it starts and ends inside the clip, with silence after it;
-- in a scene with two speakers, the speaker labels differ.
+- in a scene with two speakers, the speaker labels differ;
+- **no mouthing:** take the word timestamps from the transcript, sample a frame every
+  half second outside them, and look at the mouth of each character in frame. An open
+  or moving mouth where the transcript is silent fails the clip.
 
 A clip with extra or repeated words fails and is regenerated, or the extra words are
-cut out in the edit (see `story-and-sound.md`, Assembly). Transcribe the finished film
+cut out in the edit (see `story-and-sound.md`, Assembly). Mouthing cannot be fixed in
+the edit except by cutting away: trim the clip to start just before the line, or cover
+the silent stretch with the other character's shot. Transcribe the finished film
 too: that is the only proof a muted passage stayed muted.
 
 ## Reference labels differ by model

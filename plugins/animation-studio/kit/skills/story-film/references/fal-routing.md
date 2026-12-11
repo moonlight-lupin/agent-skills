@@ -47,7 +47,11 @@ Notes on the reference routes:
 - **Voice.** A voice reference is a short audio clip passed as reference audio
   (`audio_urls` on Seedance, called `@Audio1`; `reference_audio_urls` on H3, called
   `Audio 1`) with a line in the prompt saying whose voice it is. Without one, expect the
-  voice to differ between shots and plan to replace dialogue in post.
+  voice to differ between shots and two characters to share one voice; a written voice
+  description did not separate them in testing. Make the reference clips with a
+  text-to-speech model (`recommend_model`, operation `text-to-speech`): one distinct
+  voice per character, 3 to 10 seconds. H3 takes clips of 2 to 15 seconds, at most 15
+  seconds combined.
 
 Choosing between the video routes:
 

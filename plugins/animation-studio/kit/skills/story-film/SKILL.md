@@ -197,6 +197,7 @@ Reject a clip, and say which line failed, when:
 - anything morphs, pops or changes state inside the clip;
 - a spoken line is garbled, mistimed, or the mouth does not match it;
 - the transcript of a speech clip has words that are not in the script, or the line twice;
+- a mouth moves where the transcript is silent, or two characters share one voice;
 - two people who are talking do not look at where the other's eyes are;
 - a body does not match its body sheet;
 - the skin is uniform, waxy or over-smoothed in close-up.

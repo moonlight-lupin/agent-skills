@@ -65,7 +65,10 @@ Tested so far, by hand with the skill's method rather than unattended:
 The second test produced the rules on character sheets, body proportions, eyelines
 across a cut, and checking speech by transcript. Its faults (a level eyeline on a
 standing character, an invented off-screen line, one voice for two people) are the
-reason those rules exist; the scene was not regenerated after they were written.
+reason those rules exist. A retest of one shot under the new rules fixed the eyeline
+and the invented line, and showed that a voice description alone does not give two
+characters two voices, which is why the skill now asks for voice reference clips.
+Those clips have not been tested yet.
 **An unattended run in Hermes has not been done yet.**
 
 An unattended run cannot answer a spend prompt, so one-shot mode needs the guard's

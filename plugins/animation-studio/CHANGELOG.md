@@ -30,6 +30,10 @@
   finished film are checked by transcript; no time-varying loudness normaliser.
 - Routing: H3 Max reference-to-video speaks quoted lines; Seedance 2.5 priced about
   six times higher for the same clip.
+- Skill, from the retest: a voice reference clip per speaking character, because a
+  description alone left two characters with one voice; 3 seconds of margin after a
+  line, which landed up to 2.6 seconds late; "lips closed" in every silent beat and a
+  check for mouth movement where the transcript is silent.
 
 ## 0.2.2
 

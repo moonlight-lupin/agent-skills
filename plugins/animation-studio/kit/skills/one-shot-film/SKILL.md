@@ -109,8 +109,9 @@ says, with these limits:
   opens on that shot's last frame (a continuing action) or on a fresh keyframe (a cut).
 - **A frame list per shot** (`references/blocking.md`).
 - **Spoken lines only if the user asked for them**, and then at most two. Give each
-  speaking character a voice description and reuse it word for word
-  (`references/performance-prompt.md`, Dialogue).
+  speaking character a voice reference clip and a voice description, and reuse both in
+  every shot where she speaks. Time each line to start in the first half of its clip,
+  with 3 seconds of silent action after it (`references/performance-prompt.md`, Dialogue).
 - **Eye heights.** For each shot write how high each person's eyes are, and derive the
   close-ups' camera height, tilt and eyeline from that (`references/blocking.md`).
 
@@ -118,7 +119,8 @@ Save `shotlist.md`. Do not ask for approval.
 
 ## Step 3 — character bible
 
-Per character: hero still, then a face sheet and a body sheet made from it
+Per character: hero still, then a face sheet and a body sheet made from it, and for
+each character who speaks a short voice reference clip
 (`references/character-bible.md`, "Character sheets"). The sheets are the references for
 every keyframe and clip. Write the build as specifically as the face, and dress the body
 sheet in fitted clothes so the real proportions carry through. When the user supplied photos of the character, those
@@ -168,7 +170,7 @@ is a fail. What differs here is what happens after a fail.
 | Layout frame | frame list | 3 camera moves | go to Route B for that shot |
 | Character sheet | anchor check; body row against the photos or the anchor; all cells the same person | 2 | keep the better; list the doubtful rows first in the report |
 | Close-up pair | the two eyelines agree with where each person's eyes are (seated and standing, tall and short) | 2 per keyframe | widen to a two-shot |
-| Speech clip | transcript: the scripted words, once, nothing else, a different speaker label per character | 2 | cut the extra words out in the edit, or drop the line and keep the picture |
+| Speech clip | transcript: the scripted words, once, nothing else, a different speaker label per character; no open mouth in frames where the transcript is silent | 2 | cut the extra words out in the edit, or drop the line and keep the picture |
 | Draft clip | review checklist on frames | 2 | keep the better take, or cut the shot if a face or object morphs |
 | Final clip | same, at final resolution | 1 | fall back to the draft take, upscaled in the edit |
 
