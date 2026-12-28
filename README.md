@@ -17,6 +17,7 @@ agent_skills/
 ├── creative/                         ← image and video generation workflows
 │   ├── image-studio/                 ← staged fal.ai image generation/editing/cleanup
 │   ├── clips-studio/                 ← staged fal.ai short-video generation/animation/camera moves
+│   ├── map-story-explainer/          ← 9:16 map-first explainer from a real story: NASA EO + archive.org + edge-tts + Remotion
 │   ├── pexels-stock-photos/          ← free real-world stock photo search + download (Pexels API)
 │   └── photo-edit/                   ← local measured photo editing, subject-aware reframing, shaped frames
 ├── research/                         ← source-grounded research, enrichment, and RAG skills
@@ -67,6 +68,7 @@ New skills are added as folders under the relevant domain directory.
 |-------|--------|-------------|-------------|
 | [image-studio](creative/image-studio/) | creative | Staged fal.ai image gen/edit/upscale/cleanup with cost logging + `--dry-run` | pexels-stock-photos |
 | [clips-studio](creative/clips-studio/) | creative | Staged fal.ai short-video: text-to-video, animate still, camera moves | image-studio |
+| [map-story-explainer](creative/map-story-explainer/) | creative | 9:16 map-first explainer (~60–75 s): NASA EO imagery + archive.org footage + edge-tts captions + numpy bed + Remotion animated with `cubic-bezier(.82,0,.3,1)`; render + loudnorm QA scripts | Remotion + Chrome, ffmpeg/ffprobe, edge-tts, numpy |
 | [pexels-stock-photos](creative/pexels-stock-photos/) | creative | Free real-world stock photos (Pexels API, 20k/month) with attribution handling | image-studio |
 | [photo-edit](creative/photo-edit/) | creative | Local, measured photo editing: exposure/WB/colour from metrics, straighten, subject-aware reframe, resize/sharpen, mats, polaroids and shaped cut-outs (heart, circle, star…) with a subject-visibility check and blind A/B vision review; no paid API | image-studio |
 | [deep-research](research/deep-research/) | research | Iterative research engine: structured evidence, source quality ranking (primary/secondary/tertiary), refute polarity, overview-first reports, four-label evidence-basis discipline ([VERIFIED]/[SOURCED]/[REASONED]/[ESTIMATED]), deterministic validation gates (claim-support, citations, structure), verbatim quote anchoring, per-round search budgets, provider-neutral search and page-reader fallbacks, referent disambiguation probe, firmware support-status triangulation recipe, provider head-to-head benchmarking, source families / shelf lives / money-figure bases, items × fields comparison mode and research recipes, checkable done-when tests, follow-up report revision, persistent citation DB scripts (absorbed source-tracker) | — |
