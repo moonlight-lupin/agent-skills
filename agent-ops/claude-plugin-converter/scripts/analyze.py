@@ -59,14 +59,14 @@ HOOK_EVENT_MAP = {
     "PostToolUse": ("post_tool_call", "yes", "Direct match"),
     "PostToolUseFailure": ("post_tool_call", "partial", "Same hook, check result for error"),
     "PostToolBatch": (None, "no", "No batch-level hook"),
-    "Notification": (None, "no", "No notification hook"),
+    "Notification": ("on_session_prompt", "partial", "Prompt/permission observers; no generic UI notification"),
     "MessageDisplay": ("transform_llm_output", "partial", "Closest match — transform output before delivery"),
     "SubagentStart": ("subagent_start", "yes", "Direct match"),
     "SubagentStop": ("subagent_stop", "yes", "Direct match"),
-    "TaskCreated": (None, "no", "No task-creation hook"),
-    "TaskCompleted": (None, "no", "No task-completion hook"),
+    "TaskCreated": (None, "no", "No task-creation hook; nearest is kanban observers (different lifecycle)"),
+    "TaskCompleted": (None, "no", "No task-completion hook; nearest is kanban_task_completed (different lifecycle)"),
     "Stop": ("post_llm_call", "partial", "Closest match — after tool-calling loop"),
-    "StopFailure": (None, "no", "No API-error hook"),
+    "StopFailure": ("api_request_error", "partial", "API/provider error hooks can steer retry"),
     "TeammateIdle": (None, "no", "No agent-teams equivalent"),
     "InstructionsLoaded": (None, "no", "No context-file-loaded hook"),
     "ConfigChange": (None, "no", "No config-change hook"),
@@ -75,9 +75,9 @@ HOOK_EVENT_MAP = {
     "WorktreeCreate": (None, "no", "No worktree hook"),
     "WorktreeRemove": (None, "no", "No worktree hook"),
     "PreCompact": (None, "no", "No pre-compaction hook"),
-    "PostCompact": (None, "no", "No post-compaction hook"),
-    "Elicitation": (None, "no", "No MCP elicitation hook"),
-    "ElicitationResult": (None, "no", "No MCP elicitation hook"),
+    "PostCompact": ("post_compaction", "partial", "Observer after committed compaction"),
+    "Elicitation": ("pre_approval_request", "partial", "surface includes mcp-elicitation/<server>"),
+    "ElicitationResult": ("post_approval_response", "partial", "Approval response observer"),
 }
 
 HOOK_TYPE_MAP = {
@@ -304,7 +304,12 @@ def analyze_plugin(plugin_dir: Path) -> dict:
     if not manifest_path.exists():
         return {"error": f"No .claude-plugin/plugin.json found in {plugin_dir}"}
 
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {"error": f"malformed plugin manifest {manifest_path}: invalid JSON"}
+    if not isinstance(manifest, dict):
+        return {"error": f"malformed plugin manifest {manifest_path}: must be an object"}
 
     # Also check for inline hooks/MCP in plugin.json
     inline_mcp = manifest.get("mcpServers", {})
@@ -357,9 +362,16 @@ def analyze_plugin(plugin_dir: Path) -> dict:
     components["mcp_servers"] = []
     mcp_file = plugin_dir / ".mcp.json"
     if mcp_file.exists():
-        mcp_data = json.loads(mcp_file.read_text(encoding="utf-8"))
+        try:
+            mcp_data = json.loads(mcp_file.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            return {"error": f"malformed MCP config {mcp_file}: invalid JSON"}
+        if not isinstance(mcp_data, dict) or not isinstance(mcp_data.get("mcpServers"), dict):
+            return {"error": f"malformed MCP config {mcp_file}: mcpServers must be an object"}
         components["mcp_servers"] = analyze_mcp(mcp_data)
     elif inline_mcp:
+        if not isinstance(inline_mcp, dict):
+            return {"error": f"malformed MCP config in plugin.json: mcpServers must be an object"}
         components["mcp_servers"] = analyze_mcp({"mcpServers": inline_mcp})
 
     # LSP servers

@@ -1,0 +1,160 @@
+diff -ru -x __pycache__ /tmp/lane-fix-base/plugins/dev-pipeline/skills/orchestrator/config/lanes.default.toml plugins/dev-pipeline/skills/orchestrator/config/lanes.default.toml
+--- /tmp/lane-fix-base/plugins/dev-pipeline/skills/orchestrator/config/lanes.default.toml	2026-11-29 13:09:18.293316733 +0800
++++ plugins/dev-pipeline/skills/orchestrator/config/lanes.default.toml	2026-11-29 13:08:52.793148782 +0800
+@@ -21,10 +21,10 @@
+ # role dispatches. "controller" means the controller's own subagents
+ # (Hermes delegate_task, or the Claude Code Task tool). "auto" picks
+ # claude-code when the `claude` binary is found and controller otherwise.
+-# Worker roles only: when coding = "controller", lanes with via = "claude-code"
+-# are excluded from architect, test_writer, coder and goldfish (resolve notes
+-# name every dropped role:lane pair). Review seats are exempt: a claude-code
+-# lane keeps its reviewer seat on any harness.
++# Worker roles only: when coding = "controller" (set directly, or via auto
++# when no `claude` binary exists), lanes with via = "claude-code" are excluded
++# from architect, test_writer, coder and goldfish; resolve notes name every
++# dropped role:lane pair. Review seats are exempt while the lane is available.
+ coding = "auto"
+ 
+ [claude_code]
+diff -ru -x __pycache__ /tmp/lane-fix-base/plugins/dev-pipeline/skills/orchestrator/references/lanes.md plugins/dev-pipeline/skills/orchestrator/references/lanes.md
+--- /tmp/lane-fix-base/plugins/dev-pipeline/skills/orchestrator/references/lanes.md	2026-11-29 13:09:18.293316733 +0800
++++ plugins/dev-pipeline/skills/orchestrator/references/lanes.md	2026-11-29 13:07:17.543856440 +0800
+@@ -69,14 +69,17 @@
+ ## The harness picks which lanes serve which roles
+ 
+ `harness.coding` selects the dispatch machinery, and the machinery limits
+-the lanes. With `coding = "claude-code"`, lanes with `via = "claude-code"`
+-can serve every worker role. With `coding = "controller"`, those lanes are
+-excluded from architect, test_writer, coder and goldfish; resolve names
+-every dropped role:lane pair in its notes. Review seats are exempt, so a
+-claude-code lane keeps its reviewer seat on either harness. To code on the
+-controller while Claude Code architects and writes tests, set
+-`roles.coder = ["controller", <fallback>]` and leave `harness.coding` on
+-`auto`.
++the lanes. `auto` resolves first (claude-code when the `claude` binary
++exists, otherwise controller), then the resolved value decides how the
++strip applies. With `coding = "claude-code"`, lanes with `via =
++"claude-code"` can serve every worker role. With the value resolved to
++`"controller"` — set directly, or by auto when no `claude` binary exists —
++those lanes are excluded from architect, test_writer, coder and goldfish;
++resolve names every dropped role:lane pair in its notes. Review seats are
++exempt, so a claude-code lane keeps its reviewer seat while it is
++available. To code on the controller while Claude Code architects and
++writes tests, set `roles.coder = ["controller", <fallback>]` and leave
++`harness.coding` on `auto`.
+ 
+ ## Rules
+ 
+diff -ru -x __pycache__ /tmp/lane-fix-base/plugins/dev-pipeline/skills/orchestrator/scripts/lanes.py plugins/dev-pipeline/skills/orchestrator/scripts/lanes.py
+--- /tmp/lane-fix-base/plugins/dev-pipeline/skills/orchestrator/scripts/lanes.py	2026-11-29 13:09:18.293316733 +0800
++++ plugins/dev-pipeline/skills/orchestrator/scripts/lanes.py	2026-11-29 13:06:56.971139468 +0800
+@@ -398,6 +398,9 @@
+     ledger_rows = read_ledger(args.ledger)
+     last_coder = next((r["to"] for r in reversed(ledger_rows) if r.get("event") == "coder"), None)
+ 
++    # Worker roles only (review seats are filled by build_panel and are exempt
++    # from the strip). ROLES + OPTIONAL_ROLES are exactly the roles the docs
++    # name (lanes.md, lanes.default.toml): architect, test_writer, coder, goldfish.
+     dropped_claude_code: list[str] = []
+     for role in (*ROLES, *OPTIONAL_ROLES):
+         cands = list(roles_cfg.get(role, []))
+@@ -442,7 +445,7 @@
+     if dropped_claude_code:
+         result["notes"].append(
+             "coding=controller: claude-code lanes are excluded from worker roles: "
+-            + ", ".join(dropped_claude_code))
++            + ", ".join(dict.fromkeys(dropped_claude_code)))
+ 
+     coder = result["roles"].get("coder")
+     tier_key = "gate" if args.gate else args.tier
+diff -ru -x __pycache__ /tmp/lane-fix-base/plugins/dev-pipeline/skills/setup-lanes/SKILL.md plugins/dev-pipeline/skills/setup-lanes/SKILL.md
+--- /tmp/lane-fix-base/plugins/dev-pipeline/skills/setup-lanes/SKILL.md	2026-11-29 13:09:18.293316733 +0800
++++ plugins/dev-pipeline/skills/setup-lanes/SKILL.md	2026-11-29 13:07:13.502839187 +0800
+@@ -104,11 +104,12 @@
+ ## Red Flags
+ 
+ - Hand-editing `lanes.toml` or the defaults instead of the engine.
+-- Trusting a claude-code lane as a worker under `harness.coding = "controller"`:
+-  the engine strips every `via = "claude-code"` lane from architect,
+-  test_writer, coder and goldfish, and keeps review seats. If a claude-code
+-  lane should serve a worker role, keep `harness.coding` on `auto`
+-  (or `claude-code`) and put the controller lane first in `roles.coder` instead.
++- Setting `harness.coding = "controller"` while expecting a `via = "claude-code"`
++  lane to serve a worker role: the engine strips every claude-code lane from
++  architect, test_writer, coder and goldfish (review seats are exempt, and the
++  resolve notes name what was dropped). If a claude-code lane should architect or
++  write tests, keep `harness.coding` on `auto` — that preserves per-role lane
++  choice — and put the lane you want first in each role list.
+ - Writing a machine-scope file from project-scope answers.
+ - Agreeing to `--force` before showing the diff.
+ - Setting a reviewer list to one lane from one family while other
+diff -ru -x __pycache__ /tmp/lane-fix-base/plugins/dev-pipeline/tests/test_lanes.py plugins/dev-pipeline/tests/test_lanes.py
+--- /tmp/lane-fix-base/plugins/dev-pipeline/tests/test_lanes.py	2026-11-29 13:09:18.293316733 +0800
++++ plugins/dev-pipeline/tests/test_lanes.py	2026-11-29 13:08:26.739221154 +0800
+@@ -156,30 +156,58 @@
+ 
+ def test_controller_coding_strips_claude_code_worker_lanes_and_notes_it(env):
+     # Under coding=controller worker roles drop via=claude-code lanes (the
+-    # blind `claude -p` machinery belongs to the claude-code runner), and the
+-    # resolve output names every dropped role:lane pair.
++    # blind `claude -p` machinery belongs to the claude-code runner). The
++    # keys make glm genuinely available, so WITHOUT the strip glm wins both
++    # roles and the test fails; the resolve output names every dropped pair.
+     cfg = ladder(env) + ('\n[harness]\ncoding = "controller"\n[roles]\n'
+                          'architect = ["glm", "controller"]\ntest_writer = ["controller"]\n'
+                          'coder = ["glm", "controller"]\nreviewers = ["cur"]\n')
+-    code, out, _ = run(env, "resolve", "--tier", "T1", cfg=cfg)
++    code, out, _ = run(env, "resolve", "--tier", "T1", cfg=cfg, extra_env=KEYS)
+     assert out["roles"]["architect"]["lane"] == "controller"
+     assert out["roles"]["coder"]["lane"] == "controller"
+-    note = out["notes"][0]
+-    assert note.startswith("coding=controller: claude-code lanes are excluded from worker roles: ")
++    note = next(n for n in out["notes"] if n.startswith("coding=controller"))
+     assert "architect: glm" in note and "coder: glm" in note and "test_writer" not in note
+ 
+ 
++def test_controller_coding_strip_leaves_role_empty_failure_note_first(env):
++    # No controller fallback: the strip empties a required role. The role's
++    # own failure note comes first; the strip note rides after it as the
++    # cause, and the resolver's verdict machinery is unchanged.
++    cfg = ladder(env) + '\n[harness]\ncoding = "controller"\n[roles]\narchitect = ["glm"]\ncoder = ["glm"]\nreviewers = ["cur"]\n'
++    code, out, _ = run(env, "resolve", "--tier", "T1", cfg=cfg, extra_env=KEYS)
++    assert out["roles"]["architect"] is None and out["verdict"] == "NO-LANE"
++    assert code == 2
++    note = next(n for n in out["notes"] if n.startswith("coding=controller"))
++    assert "architect: glm" in note and "coder: glm" in note
++    assert out["notes"].index(note) > out["notes"].index("architect: no lane in roles.architect can run here")
++
++
++def test_controller_coding_strips_the_optional_goldfish_lane(env):
++    # Goldfish is optional: the strip may leave it empty. That must not
++    # block the round (no lane in an optional role just notes it).
++    cfg = (ladder(env) + '\n[harness]\ncoding = "controller"\n[roles]\n'
++           'architect = ["glm", "controller"]\ntest_writer = ["glm", "controller"]\n'
++           'coder = ["controller"]\ngoldfish = ["glm"]\nreviewers = ["cur"]\n')
++    code, out, _ = run(env, "resolve", "--tier", "T1", cfg=cfg, extra_env=KEYS)
++    assert out["roles"]["goldfish"] is None and code == 0
++    assert "goldfish: glm" in next(n for n in out["notes"] if n.startswith("coding=controller"))
++
++
+ def test_controller_coding_still_seats_claude_code_reviewers(env):
+     # Review seats are exempt: a via=claude-code lane keeps its reviewer seat
+     # under controller coding.
+     cfg = (ladder(env) + '\n[harness]\ncoding = "controller"\n[roles]\n'
+-           'architect = ["controller"]\ntest_writer = ["controller"]\n'
+            'coder = ["controller"]\nreviewers = ["glm", "cur"]\n')
+     code, out, _ = run(env, "resolve", "--tier", "T2", cfg=cfg, extra_env=KEYS)
+     assert out["roles"]["coder"]["lane"] == "controller"
+     assert [p["lane"] for p in out["panel"]] == ["glm", "cur"]
+-    strip_notes = [n for n in out["notes"] if n.startswith("coding=controller")]
+-    assert all("reviewers" not in n for n in strip_notes)
++    # The same claude-code lane is stripped from worker roles in this run's
++    # notes (the LADDER defaults list only glm/ds for architect, so the role
++    # even goes empty) — yet it keeps its reviewer seat above. That contrast
++    # is the exemption proof.
++    assert out["roles"]["architect"] is None
++    assert "architect: glm" in next(n for n in out["notes"]
++                                    if n.startswith("coding=controller"))
+ 
+ 
+ def test_t0_needs_no_reviewers(env):

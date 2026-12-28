@@ -1,0 +1,122 @@
+diff --git a/plugins/dev-pipeline/skills/orchestrator/config/lanes.default.toml b/plugins/dev-pipeline/skills/orchestrator/config/lanes.default.toml
+index 358adaf..45b89cb 100644
+--- a/plugins/dev-pipeline/skills/orchestrator/config/lanes.default.toml
++++ b/plugins/dev-pipeline/skills/orchestrator/config/lanes.default.toml
+@@ -21,6 +21,10 @@ controller = "auto"
+ # role dispatches. "controller" means the controller's own subagents
+ # (Hermes delegate_task, or the Claude Code Task tool). "auto" picks
+ # claude-code when the `claude` binary is found and controller otherwise.
++# Worker roles only: when coding = "controller", lanes with via = "claude-code"
++# are excluded from architect, test_writer, coder and goldfish (resolve notes
++# name every dropped role:lane pair). Review seats are exempt: a claude-code
++# lane keeps its reviewer seat on any harness.
+ coding = "auto"
+ 
+ [claude_code]
+diff --git a/plugins/dev-pipeline/skills/orchestrator/references/lanes.md b/plugins/dev-pipeline/skills/orchestrator/references/lanes.md
+index 47923be..a388631 100755
+--- a/plugins/dev-pipeline/skills/orchestrator/references/lanes.md
++++ b/plugins/dev-pipeline/skills/orchestrator/references/lanes.md
+@@ -66,6 +66,18 @@ T2 = two, cross-model (A + B); T3 and every live deploy = all three (A + B +
+ C, the three-reviewer gate). The builder lane's model must differ from every
+ reviewer lane's model.
+ 
++## The harness picks which lanes serve which roles
++
++`harness.coding` selects the dispatch machinery, and the machinery limits
++the lanes. With `coding = "claude-code"`, lanes with `via = "claude-code"`
++can serve every worker role. With `coding = "controller"`, those lanes are
++excluded from architect, test_writer, coder and goldfish; resolve names
++every dropped role:lane pair in its notes. Review seats are exempt, so a
++claude-code lane keeps its reviewer seat on either harness. To code on the
++controller while Claude Code architects and writes tests, set
++`roles.coder = ["controller", <fallback>]` and leave `harness.coding` on
++`auto`.
++
+ ## Rules
+ 
+ - **The TOML is the single source.** Never put a model id in a skill or
+diff --git a/plugins/dev-pipeline/skills/orchestrator/scripts/lanes.py b/plugins/dev-pipeline/skills/orchestrator/scripts/lanes.py
+index f30f5c4..2a882fc 100644
+--- a/plugins/dev-pipeline/skills/orchestrator/scripts/lanes.py
++++ b/plugins/dev-pipeline/skills/orchestrator/scripts/lanes.py
+@@ -398,9 +398,12 @@ def resolve(cfg, args) -> tuple[int, dict]:
+     ledger_rows = read_ledger(args.ledger)
+     last_coder = next((r["to"] for r in reversed(ledger_rows) if r.get("event") == "coder"), None)
+ 
++    dropped_claude_code: list[str] = []
+     for role in (*ROLES, *OPTIONAL_ROLES):
+         cands = list(roles_cfg.get(role, []))
+         if coding == "controller":
++            dropped_claude_code += (f"{role}: {lane}" for lane in cands
++                                    if cfg["lanes"][lane]["via"] == "claude-code")
+             cands = [c for c in cands if cfg["lanes"][c]["via"] != "claude-code"]
+         trace: list = []
+         chosen = None
+@@ -436,6 +439,11 @@ def resolve(cfg, args) -> tuple[int, dict]:
+         result["roles"][role] = {"lane": chosen, "family": status[chosen]["family"],
+                                  "model": status[chosen]["model"], "via": status[chosen]["via"]}
+ 
++    if dropped_claude_code:
++        result["notes"].append(
++            "coding=controller: claude-code lanes are excluded from worker roles: "
++            + ", ".join(dropped_claude_code))
++
+     coder = result["roles"].get("coder")
+     tier_key = "gate" if args.gate else args.tier
+     if coder:
+diff --git a/plugins/dev-pipeline/skills/setup-lanes/SKILL.md b/plugins/dev-pipeline/skills/setup-lanes/SKILL.md
+index 8410ed4..51b4676 100644
+--- a/plugins/dev-pipeline/skills/setup-lanes/SKILL.md
++++ b/plugins/dev-pipeline/skills/setup-lanes/SKILL.md
+@@ -104,6 +104,11 @@ reported plainly.
+ ## Red Flags
+ 
+ - Hand-editing `lanes.toml` or the defaults instead of the engine.
++- Trusting a claude-code lane as a worker under `harness.coding = "controller"`:
++  the engine strips every `via = "claude-code"` lane from architect,
++  test_writer, coder and goldfish, and keeps review seats. If a claude-code
++  lane should serve a worker role, keep `harness.coding` on `auto`
++  (or `claude-code`) and put the controller lane first in `roles.coder` instead.
+ - Writing a machine-scope file from project-scope answers.
+ - Agreeing to `--force` before showing the diff.
+ - Setting a reviewer list to one lane from one family while other
+diff --git a/plugins/dev-pipeline/tests/test_lanes.py b/plugins/dev-pipeline/tests/test_lanes.py
+index 4aeb579..afc7677 100644
+--- a/plugins/dev-pipeline/tests/test_lanes.py
++++ b/plugins/dev-pipeline/tests/test_lanes.py
+@@ -154,6 +154,34 @@ def test_bare_machine_falls_back_to_controller_and_asks_for_review_seats(env):
+     assert out["verdict"] == "ASK-USER" and code == 3
+ 
+ 
++def test_controller_coding_strips_claude_code_worker_lanes_and_notes_it(env):
++    # Under coding=controller worker roles drop via=claude-code lanes (the
++    # blind `claude -p` machinery belongs to the claude-code runner), and the
++    # resolve output names every dropped role:lane pair.
++    cfg = ladder(env) + ('\n[harness]\ncoding = "controller"\n[roles]\n'
++                         'architect = ["glm", "controller"]\ntest_writer = ["controller"]\n'
++                         'coder = ["glm", "controller"]\nreviewers = ["cur"]\n')
++    code, out, _ = run(env, "resolve", "--tier", "T1", cfg=cfg)
++    assert out["roles"]["architect"]["lane"] == "controller"
++    assert out["roles"]["coder"]["lane"] == "controller"
++    note = out["notes"][0]
++    assert note.startswith("coding=controller: claude-code lanes are excluded from worker roles: ")
++    assert "architect: glm" in note and "coder: glm" in note and "test_writer" not in note
++
++
++def test_controller_coding_still_seats_claude_code_reviewers(env):
++    # Review seats are exempt: a via=claude-code lane keeps its reviewer seat
++    # under controller coding.
++    cfg = (ladder(env) + '\n[harness]\ncoding = "controller"\n[roles]\n'
++           'architect = ["controller"]\ntest_writer = ["controller"]\n'
++           'coder = ["controller"]\nreviewers = ["glm", "cur"]\n')
++    code, out, _ = run(env, "resolve", "--tier", "T2", cfg=cfg, extra_env=KEYS)
++    assert out["roles"]["coder"]["lane"] == "controller"
++    assert [p["lane"] for p in out["panel"]] == ["glm", "cur"]
++    strip_notes = [n for n in out["notes"] if n.startswith("coding=controller")]
++    assert all("reviewers" not in n for n in strip_notes)
++
++
+ def test_t0_needs_no_reviewers(env):
+     code, out, _ = run(env, "resolve", "--tier", "T0", cfg=NONE_INSTALLED)
+     assert code == 0 and out["panel"] == [] and out["verdict"] == "OK"
