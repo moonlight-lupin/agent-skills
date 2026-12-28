@@ -1,163 +1,393 @@
-# skill-retrieval
+# skill-retrieval (Hermes plugin)
 
-BM25-based skill retrieval plugin for [Hermes Agent](https://hermes-agent.nousresearch.com). Replaces the full skill list in the system prompt with a names-only compact view (~2K tokens) and injects top-K relevant skill descriptions per turn (~300 tokens), saving ~9K tokens/turn while keeping skills discoverable by name. Those figures were measured on a Hermes install with ~300 skills; the saving scales with your own skill count.
+Nonblocking, persistent BM25 skill retrieval for Hermes Agent.
 
-This is a **Hermes Agent** plugin. It is not a Claude Code plugin and will not load in Claude Code — that runtime has no `pre_llm_call` event, no Python `register()` entry point, and reads `.claude-plugin/plugin.json` rather than `plugin.yaml`. Requires Hermes Agent >=0.21.1.
+- **Repository (this fork):** <https://github.com/rtrappman-dev/agent-skills>
+- **Upstream reference:** <https://github.com/moonlight-lupin/agent-skills>
+- **Version:** 1.0.0 (fork; upstream was 0.9.0)
+- **License:** MIT (upstream attribution is preserved in [LICENSE](LICENSE))
 
-See [SKILL.md](SKILL.md) for full architecture, token measurements, how it works, performance, limitations, and how to verify a healthy install.
+The plugin rewrites Hermes' native `<available_skills>` block to names-only in
+outgoing requests and injects the descriptions of skills retrieved for each
+turn. Version 1.0.0 moves all skill discovery, YAML parsing, index building and
+cache I/O out of the `pre_llm_call` callback into a background
+`IndexRuntime`. The callback only reads an already-published in-memory index.
 
-## Contents
+---
 
-- Installation
-- Configuration
-- Read-only core references
-- Uninstall
-- Data handling (Jev rerank)
-- License
+## Why 1.0.0 exists
 
-## Installation
+Earlier versions rebuilt the catalog manifest, walked skill directories,
+loaded the cache and (on a miss) parsed every skill synchronously inside
+`_on_pre_llm_call`. With a large catalog, or a slow or cold filesystem, the
+callback could exceed Hermes' 30-second hook timeout:
 
-```bash
-# From the agent_skills repo root
-ln -s "$(pwd)/plugins/skill-retrieval" ~/.hermes/plugins/skill-retrieval
-
-# Named profile: the plugin reads its own directory relative to the plugin
-# folder, and keys/paths resolve under $HERMES_HOME (set per profile) — no
-# cross-profile fallback. Copy the plugin into the profile's plugins/ dir
-# and set any needed keys in that profile's environment (Hermes loads the
-# profile's .env into os.environ at startup).
-
-# Dependencies (Hermes Python env)
-# pyyaml is the only dependency — usually already present in a Hermes env.
-# On CPython 3.14 the plugin uses the host's hermes_yaml facade instead.
-pip install pyyaml
+```
+Hook 'pre_llm_call' callback _on_pre_llm_call (plugin 'skill-retrieval') timed out after 30s
 ```
 
-User plugins are opt-in — Hermes discovers the directory but does not load it until you enable it:
+In 1.0.0:
 
-```bash
-hermes plugins enable skill-retrieval
+| Work | Where it runs |
+| --- | --- |
+| Skill discovery, frontmatter parsing, BM25 build | Background worker thread |
+| `/skills` filesystem manifest scan | Background worker thread |
+| JSON cache read/write, atomic replacement | Background worker thread |
+| Query tokenization, BM25 scoring, result ordering | `pre_llm_call` (in-memory only) |
+| Optional Jev reranking | Background worker thread; cached ordering only in the callback |
+| Native `<available_skills>` rewriting | `llm_request` middleware |
+
+The `pre_llm_call` callback never calls `os.walk()`, never reads a file, never
+opens SQLite, never makes an HTTP request and never waits on a build lock. If
+the index is not ready it fails open (returns no injection) and schedules the
+background build at most once per home. If a refresh is needed it keeps serving
+the last published index until the replacement is atomically published.
+
+---
+
+## Architecture
+
+```
+Hermes lifecycle / periodic / first query
+                │  request_refresh(home, reason, force=False)
+                ▼
+        IndexRuntime (one daemon worker thread)
+        ├── single-flight coalescing per normalized home
+        ├── cooldown + exponential backoff after failures
+        ├── disabled-skill / platform rule loader
+        ├── versioned JSON cache (schema v1, SHA-256 manifest fingerprint)
+        └── builds immutable PublishedIndex
+                │  published under a short lock (atomic reference swap)
+                ▼
+   _on_pre_llm_call ── cheap key ──▶ PublishedIndex
+        ├── query result LRU (bounded)
+        ├── guarded query weights (BM25, identifier parts, synonyms, alias weighting)
+        ├── WeightedBM25.score (in-memory postings, deterministic tie-break)
+        └── inject TOP_K descriptions, return immediately
 ```
 
-Then restart the Hermes session so the plugin's `register()` runs.
+Important properties:
+
+- **Immutable publication.** Readers hold a `PublishedIndex` object; a rebuild
+  constructs a new object and swaps the reference. Concurrent readers are never
+  blocked by a running build.
+- **Single-flight.** Repeated requests for the same home share one pending
+  state slot. The worker coalesces duplicates and bounds job queue growth.
+- **Bounded resources.** The job queue is bounded, the query result LRU is
+  bounded, cache size is checked before loading (256 MiB default guard) and
+  cache files older than a replacement are removed only after a successful
+  atomic swap.
+- **Profile isolation.** Every state is keyed by the normalized resolved
+  Hermes home (`HERMES_HOME` or `%LOCALAPPDATA%\hermes`). Cache files live
+  under that home, so named profiles cannot read each other's caches.
+- **Cross-process safety.** Cache writes go to a unique temporary file and use
+  `os.replace()` (atomic on Windows when the destination is replaced on the
+  same volume). Concurrent writers cannot produce a torn JSON file; readers
+  see either the old or the new file.
+- **Failure recovery.** Corrupt, truncated, oversized, schema-mismatched or
+  index-generation-mismatched caches are ignored and rebuilt. A failed build
+  leaves the previously published index in place.
+- **Capability-aware compaction.** The `llm_request` middleware only compacts
+  native `<available_skills>` to names-only when a retrieval index is actually
+  ready for that session/profile and the session's flags allow it. A cold
+  first turn keeps the full native skills block until retrieval is available,
+  so names never become unretrievable. Once retrieval is available, the
+  names-only compaction marker and index signature prevent double-processing.
+  Session capability snapshots (tools, toolsets, platform, disabled skills)
+  are captured on first turn and reused; `pre_llm_call` never depends on the
+  snapshot arriving before it.
+
+### Skill sources
+
+The same catalog loader used by upstream is preserved, now executed only in
+the background worker:
+
+- standalone skills under the Hermes home (`skills/`)
+- plugin-bundled skills under `plugins/*/skills`
+- project-local skills (project directories and `.hermes/skills`)
+- configured external skill directories
+- profile-specific skill roots resolved from the active Hermes home
+- Hermes disabled-skill rules and config
+- platform-specific availability filtering
+- optional organization visibility when the Hermes host exposes it
+
+### Cache location and format
+
+Default cache file:
+
+```
+%LOCALAPPDATA%\hermes\cache\skill-retrieval\index-v1.json
+```
+
+For a custom `HERMES_HOME`, or a named profile, the equivalent path is:
+
+```
+<HERMES_HOME>\cache\skill-retrieval\index-v1.json
+```
+
+The file is UTF-8 JSON (never pickle). Top-level schema:
+
+```json
+{
+  "schema": "skill-retrieval-index",
+  "schema_version": 1,
+  "home": "C:\\Users\\rhett\\AppData\\Local\\hermes",
+  "generation": 1,
+  "built_at": 1790000000.0,
+  "fingerprint": "<sha256 of normalized manifest>",
+  "skills": [{"skill_id": "...", "name": "...", "description": "...", "tags": [], "triggers": []}],
+  "disabled_by_platform": {"cli": ["skill-a"], "desktop": ["skill-b"]},
+  "scorer": {"k1": 1.5, "b": 0.75, "avgdl": 120.0, "doc_lens": [], "terms": [], "postings": [], "corpus_ids": []},
+  "build_ms": 700.0
+}
+```
+
+There is no API key, environment dump, user message or secret in the cache.
+The cache stores only the index and the visibility metadata needed to restore
+it without a filesystem scan. Corrupt or incompatible files are ignored and
+replaced.
+
+### Background refresh and invalidation
+
+- Startup schedules a warm in the background (no callback blocking).
+- Hermes `on_skill_lifecycle` events only schedule a background refresh; they
+  never synchronously rebuild.
+- A configurable periodic check (`SKILL_RETRIEVAL_REFRESH_INTERVAL`, default
+  30 seconds) compares a cheap manifest fingerprint in the worker. Unchanged
+  catalogs keep the published index; changed catalogs trigger a rebuild.
+- Skill install, removal, edit, enable/disable, `config.yaml` changes,
+  external-root changes and platform changes all change the manifest
+  fingerprint and therefore trigger refresh.
+- `config.yaml` is read by the worker on the next refresh; a changed config
+  changes the fingerprint. A long refresh interval delays discovery of such a
+  change but never blocks retrieval; dispatch a lifecycle event or run the
+  diagnostics rebuild if an immediate refresh is required.
+- Disabled skills and platform rules are applied to the versioned cache key
+  and to the published `allowed_view`, so stale disabled entries cannot leak
+  through cache restore. When disabled/platform rules cannot be determined,
+  the worker conservatively falls back to the unfiltered catalog and records
+  the reason in metrics rather than blocking the callback.
+
+### Optional Jev reranking
+
+Disabled by default (`SKILL_RETRIEVAL_RERANK` unset or not `jev`). When enabled
+with `SKILL_RETRIEVAL_RERANK=jev`, the callback
+never performs the HTTP request. It consumes the last cached reranked order
+for an identical query when available; otherwise it injects the BM25 order and
+schedules a background rerank with a strict deadline. Failures, timeouts or a
+missing optional dependency preserve BM25 ordering. See `scripts/jev_rerank.py`.
+
+---
 
 ## Configuration
 
-| Setting | Default | Override |
-|---------|---------|----------|
-| Top-K results | `6` | `SKILL_RETRIEVAL_TOP_K` env var |
-| Injected results | `TOP_K` | `SKILL_RETRIEVAL_INJECT_K` env var; a pool wider than the injected set (e.g. `TOP_K=12`, `INJECT_K=6`) lets the Jev rerank filter, not just reorder |
-| System prompt compaction | enabled | `SKILL_RETRIEVAL_COMPACT=0` disables compaction but keeps retrieval injection |
-| BM25 k1 | `1.5` | edit `scripts/bm25_retriever.py` |
-| BM25 b | `0.75` | edit `scripts/bm25_retriever.py` |
-| Jev rerank | off | `SKILL_RETRIEVAL_RERANK=jev` enables; key `TYPESAFE_API_KEY` (legacy `TYPESAFE_KEY` accepted) from `os.environ` |
-| Session rerank cache | off | `SKILL_RETRIEVAL_RERANK_SESSION_CACHE=1` reuses a named session's confirmed candidate workset and avoids redundant Jev calls while BM25 stays inside it |
-| Rerank provider | `typesafe` | `SKILL_RETRIEVAL_RERANK_PROVIDER=openrouter` calls Jev through [OpenRouter](https://openrouter.ai/docs/guides/community/jev) with `OPENROUTER_API_KEY` |
-| Rerank model | `jev-latest` (typesafe), `~typesafe/jev-latest` (openrouter) | `SKILL_RETRIEVAL_RERANK_MODEL`, e.g. `typesafe/jev-1.14` to pin a version |
-| Rerank A/B log | `$HERMES_HOME/data/jev-trial/rerank_ab_log.jsonl` (rotates to `.1` past 5 MB) | `SKILL_RETRIEVAL_RERANK_LOG` env var |
+All configuration is environment-based; there is no new config file.
 
-```bash
-export SKILL_RETRIEVAL_TOP_K=8
-export SKILL_RETRIEVAL_INJECT_K=6
-export SKILL_RETRIEVAL_COMPACT=0  # retrieval-only mode; the skills prompt is left unchanged (the builder is still wrapped to record tool capabilities)
-export SKILL_RETRIEVAL_RERANK=jev  # optional: rerank the top-K with the Jev system-one model
-export SKILL_RETRIEVAL_RERANK_SESSION_CACHE=1  # optional: reuse a named session's confirmed workset
-export SKILL_RETRIEVAL_RERANK_PROVIDER=openrouter  # optional: call Jev through OpenRouter with OPENROUTER_API_KEY instead of a TypeSafe key
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SKILL_RETRIEVAL_RUNTIME` | `1` | `1` uses the nonblocking background runtime. `0` is a troubleshooting escape hatch to the legacy synchronous path and can block again. |
+| `SKILL_RETRIEVAL_CACHE` | `1` | Set `0` to disable persistent cache read/write. Index still builds in the background. |
+| `SKILL_RETRIEVAL_REFRESH_INTERVAL` | `30` | Seconds between background manifest checks when idle. |
+| `SKILL_RETRIEVAL_COMPACT` | `1` | Set `0` to disable names-only compaction of `<available_skills>` (retrieval injection still works). |
+| `SKILL_RETRIEVAL_TOP_K` | `6` | Positive integer candidate pool size. Invalid or non-positive values warn and fall back to 6. |
+| `SKILL_RETRIEVAL_INJECT_K` | `TOP_K` (`6`) | Number of retrieved skill descriptions injected per turn. Values above `TOP_K` are clamped down to `TOP_K`. |
+| `SKILL_RETRIEVAL_SYNONYMS` | built-in | Inline JSON object mapping a term or phrase to a list of aliases (or a comma-separated string). Merged with built-in aliases. |
+| `SKILL_RETRIEVAL_SYNONYMS_FILE` | none | Path to a UTF-8 JSON object with the same schema as `SKILL_RETRIEVAL_SYNONYMS`. Never executed; malformed files are ignored with a warning. |
+| `SKILL_RETRIEVAL_RERANK` | `off` | Set to `jev` to enable optional Jev reranking (background, fail-soft). Any other value disables it. |
+| `SKILL_RETRIEVAL_RERANK_PROVIDER` | `typesafe` | Rerank provider: `typesafe` or `openrouter`. |
+| `SKILL_RETRIEVAL_RERANK_MODEL` | provider default | Rerank model identifier. |
+| `SKILL_RETRIEVAL_RERANK_LOG` | none | Optional path for rerank diagnostics. |
+| `SKILL_RETRIEVAL_RERANK_SESSION_CACHE` | `0` | Set `1` to reuse confirmed reranked candidates within a named session. |
+
+`TOP_K` and `INJECT_K` are validated without crashing plugin load (`TOP_K`
+must be a positive integer; `INJECT_K` is clamped to `TOP_K`). The retrieval
+system recommends skills; it does not restrict what the agent may investigate. Results that merely match an unrelated research
+domain are not hidden by overly aggressive filtering.
+
+### Terminology and matching
+
+`WeightedBM25` remains the local baseline. In 1.0.0 the query path adds:
+
+- NFKC/case/underscore hyphen splitting and lightweight identifier/acronym
+  extraction (for example `EoP` → `eop`, `elevation`, `privilege`, `escalation`)
+- weighted skill-name, tag and trigger fields in addition to description/text
+- adjacent-term co-occurrence bonus for short posting lists (phrase-like)
+- bounded, configurable synonym and alias expansion
+- a small built-in Windows security / reverse-engineering vocabulary covering
+  EoP/LPE, privilege escalation, DoS/crash/hang/resource exhaustion, kernel /
+  driver / IOCTL / IRP, named pipes / IPC / impersonation, object security /
+  access tokens, disassembly / decompilation, fuzzing / differential testing /
+  root-cause analysis
+- deterministic tie-breaking (score descending, then corpus id)
+- a relevance threshold that only suppresses zero-score results, preserving
+  complementary matches for other vulnerability classes
+
+Terminology mappings are data, not code: extend them from the environment
+instead of editing the engine.
+
+---
+
+## Diagnostics and benchmarks (native Windows)
+
+Hermes has no plugin-specific CLI subcommands; use the standalone script with
+Hermes' Python. All commands print JSON and exit non-zero on failure checks.
+
+```powershell
+# Inspect cache, generation, age and freshness (default: live manifest check)
+& $python .\scripts\diagnostics.py status --strict
+
+# Compare the cache against the active Hermes skill loader
+& $python .\scripts\diagnostics.py validate
+
+# Rebuild and atomically publish the cache in this process (foreground)
+& $python .\scripts\diagnostics.py rebuild
+
+# Explain query terms, ranking, or why a skill was included/excluded
+& $python .\scripts\diagnostics.py explain "kernel driver ioctl privilege escalation" --skill EoP --platform cli --top 10
+
+# Synthetic cold-callback, uncached, cached and restore benchmark
+& $python .\scripts\diagnostics.py benchmark --size 1000
 ```
 
-### Jev rerank
+Use `--home C:\path\to\hermes` (or set `HERMES_HOME`) for a named profile.
+No diagnostic prints messages or API keys.
 
-Optional, off by default. When enabled, the BM25 top-N shortlist is reranked by the Jev system-one judgment model (`api.typesafe.ai/v1/systemone`, model `jev-latest`). It is fail-soft: a 3.0 s timeout with no retries, and any error falls back to the BM25 order. The key is read from `os.environ` only (Hermes loads the active profile's `.env` into environ at startup — no cross-profile file reads). Every query is logged to the A/B log path; `scripts/rerank_ab_report.py` summarizes the log locally. See **Data handling** below for exactly what leaves the machine.
+### Measuring a live process
 
-**Evaluate over a period of time before deciding to keep it.** A single session cannot show whether the rerank helps, so the practical benefit is hard to judge turn by turn. Enable the rerank, use it for real work for at least 1-2 weeks, then review the A/B log with `scripts/rerank_ab_report.py` — look at how often the Jev order differs from the BM25 order (`rank1_flip`), what the per-turn probability spread looks like, and whether the flips are right. If the spread is consistently tiny or the flips look arbitrary, turn it off.
+The diagnostics script runs in its own process and never touches the gateway's
+in-memory index. `rebuild` writes the cache for the live gateway to pick up on
+its next refresh. Inside Hermes, `IndexRuntime.stats()` / `metrics.snapshot()`
+report per-home status, `generation`, `skill_count`, `cache_hit`, `build_ms`,
+`last_error`, `last_reason`, queue/coalescing counters and the timing
+breakdowns listed below.
 
-### Session rerank cache
+Structured timing metrics recorded separately include: plugin initialization,
+catalog discovery, frontmatter parsing, cache restoration, manifest validation,
+index construction, cache publication, query tokenization, BM25 retrieval,
+context injection and optional reranking. Logs include cache hit/miss, build
+state, generation, profile identity, skill count and failure reason. Logs never
+include API keys, secrets or entire user messages.
 
-Optional and off by default. This mode is intended for conversations whose
-topic stays coherent for several turns. The first successful Jev rerank freezes
-that named session's BM25 candidate pool as a workset. On later turns, local
-BM25 still runs and determines the current order. If every candidate that would
-be injected is already in the workset (or was selected by a later successful
-rerank), the external Jev call is skipped. A new would-be-injected candidate
-triggers Jev again; only a successful Jev result can confirm it for reuse.
+### Benchmark results
 
-The cache never changes the system prompt, never reuses anonymous requests,
-and never crosses session ids. It is bounded to 256 sessions and is cleared on
-skill installation, removal, or other skill-catalog mutations. On a cache hit,
-the current BM25 order is injected, so enable this only when avoiding repeated
-network reranks is worth that semantic tradeoff.
+Measured on this Windows 11 host with Hermes' CPython 3.14.9, synthetic
+corpora whose skills contain dense overlapping terminology (a deliberately
+worst-case match pattern for 5,000-skill stress). Times are milliseconds.
+`diagnostics.py benchmark` runs 80 distinct uncached queries and 60 repeated
+queries; any target failing makes the command exit 1.
 
-### Session capability snapshots
+| Skills | Cold callback | Uncached mean / p99 | Cached warm mean / p99 | Cache restore (upper bound) |
+| ---: | ---: | ---: | ---: | ---: |
+| 873 | 0.94 | 5.20 / 19.68 | 0.009 / 0.017 | 128.2 |
+| 1,000 | 0.82 | 5.95 / 26.18 | 0.027 / 0.042 | 142.7 |
+| 3,000 | 1.03 | 11.26 / 29.51 | 0.023 / 0.036 | 434.9 |
+| 5,000 | 0.50 | 20.62 / 30.58 | 0.023 / 0.037 | 767.8 |
 
-The per-session capability snapshots taken by the `llm_request` middleware are mirrored to `<hermes home>/plugin-data/skill-retrieval/data.db` via the core `plugins.plugin_storage` helper, so they survive plugin-manager rebuilds that re-instantiate the plugin module between turns. On a memory miss the retrieval hook reads the snapshot back from that store; the 256-session LRU bound and the anonymous 30-second staleness window apply there too, and an evicted session's row is deleted. The durable path survives a transient store failure (a pending-eviction list is replayed on the next successful write); after THREE consecutive store failures it falls back to in-memory-only behavior until the module is re-instantiated.
+Initial background builds take roughly 0.7–0.9 s for 1,000 skills and 3.4 s
+for 5,000 skills on this host; the callback never waits for these builds.
+These are indicative single-host measurements, not promises for slower
+hardware; the acceptance targets enforced by the benchmark checks are
+uncached p99 < 50 ms and cold callback < 10 ms, with cached repeated retrieval
+p99 < 10 ms. For ordinary 873–1,000 skill catalogs, uncached warm retrieval
+mean is also < 10 ms. A 5,000-skill dense-match stress is intentionally
+worst-case; mean scales with matching postings, while cached repeat queries
+stay well below 10 ms.
 
-Two caveats inherited from the mirror design: two simultaneously-live plugin module instances in one process can observe stale mirror state, but production runs one live instance at a time; and snapshot names are single-line — a name containing a newline is dropped from the durable mirror. A capture with `session_id=""` resolves the task-local Hermes identity, while a raw `""`-keyed lookup stays anonymous-keyed — an inherited 0.8.0 asymmetry, tracked upstream.
+---
 
-## Read-only core references
+## Failure and recovery behavior
 
-The plugin imports ten Hermes core helpers **read-only** (never assigned, never wrapped). From `agent.prompt_builder`:
+| Situation | Behavior |
+| --- | --- |
+| Cold cache, cold process | Callback returns immediately (None/empty); full native skills block remains until `llm_request` sees a matching ready index; one background build starts. |
+| Cache corrupt/truncated | Worker logs reason, ignores cache, builds from live catalog, atomically replaces cache. Last published in-memory index (if any) stays usable. |
+| Cache schema/plugin major mismatch | Same as corrupt: rebuild; never deserialize unknown shapes. |
+| Build fails | Error recorded in status/metrics; last known good index remains published; retry uses exponential backoff. |
+| Lifecycle event storm | Events only schedule; worker coalesces per home and processes single-flight. |
+| Hermes home/profile changes | State keyed by normalized resolved home; separate cache file and index; no cross-profile mixing. |
+| Windows `os.replace` contention | Unique temp names; replacement retried briefly; failure keeps the old cache and leaves temp file cleanup bounded. |
+| Optional dependency missing (PyYAML, reranker client) | Plugin still loads; skills without YAML fail soft to empty corpus until dependency present; rerank falls back to BM25. |
+| Retrieval result cache pressure | Bounded LRU drops old query results; index itself is immutable and shared. |
 
-- `_current_session_platform_hint` — session platform for cache keying and visibility gating
-- `_parse_skill_file`, `_build_snapshot_entry` — SKILL.md frontmatter/description parsing for the corpus
-- `_skill_should_show` — per-skill visibility gating (tools, toolsets, platform)
-- `extract_skill_conditions` — condition extraction feeding `_skill_should_show`
+To recover manually on Windows:
 
-From `agent.skill_utils`:
+```powershell
+& $python .\scripts\diagnostics.py status
+& $python .\scripts\diagnostics.py rebuild
+# If the cache is suspected corrupt:
+Remove-Item "$env:LOCALAPPDATA\hermes\cache\skill-retrieval\index-v1.json" -ErrorAction SilentlyContinue
+```
 
-- `get_all_skills_dirs`, `get_project_skills_dirs` — skill root resolution (profile, external dirs)
-- `get_disabled_skill_names` — disabled-set gating
-- `iter_project_skill_files`, `iter_skill_index_files` — SKILL.md file enumeration
-- (`skill_matches_platform` is consulted via `getattr` when present)
+Deleting the cache is safe; the next background refresh rebuilds it. Never
+delete skills or plugin directories as a cache workaround.
 
-These are read-only imports disclosed per the catalog's rule-9 note. If a Hermes upgrade changes their signatures, the corpus loader is guarded: any mid-scan exception falls back to the standalone loader, so the index is never silently empty while compaction strips descriptions. If a future change needs an assignment or wrap there, that counts against rule 9's strict reading and warrants a core seam request instead.
+---
 
-In `codex_app_server` mode the prompt goes to Codex as `developerInstructions` and bypasses `llm_request`, so that mode gets no compaction and no snapshot, while turn-1 fail-open still retrieves.
+## Install / update on native Windows Hermes
 
-## Uninstall
+1. Clone the fork and check out `fix/skill-retrieval-nonblocking`:
 
-1. Disable the plugin (`hermes plugins disable skill-retrieval`), then delete the plugin folder from `~/.hermes/plugins/` with your file manager or shell.
-2. Restart the Hermes session
-3. The system prompt reverts on restart
+   ```powershell
+   git clone https://github.com/rtrappman-dev/agent-skills.git
+   cd agent-skills
+   git switch fix/skill-retrieval-nonblocking
+   ```
 
-The middleware and hook are session-scoped, so removal is otherwise instant.
+2. Copy or link `plugins\skill-retrieval` into the Hermes plugins directory
+   under the resolved Hermes home (`%LOCALAPPDATA%\hermes\plugins\skill-retrieval`
+   by default, or `%HERMES_HOME%\plugins\skill-retrieval` for a profile).
+   Do not copy the plugin's `tests\` or `.pytest_cache` into production if
+   you prefer a minimal install; nothing in `scripts\` imports tests.
 
-## Data handling (Jev rerank)
+3. Ensure the Hermes Python environment satisfies `plugin.yaml`:
 
-The rerank is **off by default**. With no `SKILL_RETRIEVAL_RERANK=jev` set,
-the plugin makes **no network calls** and writes nothing.
+   ```powershell
+   & $python -m pip install "pyyaml>=6.0"
+   ```
 
-When you opt in (`SKILL_RETRIEVAL_RERANK=jev` + a key present):
+4. Restart Hermes (or the gateway) so the plugin loads with the new runtime.
+   On first startup the cache builds in the background. Do not run a
+   synchronous diagnostics rebuild in the gateway process while the gateway
+   is handling requests; run it from a separate terminal.
 
-- **Sent to `api.typesafe.ai`** (normally one POST per retrieval turn; with
-  `SKILL_RETRIEVAL_RERANK_SESSION_CACHE=1`, confirmed named-session turns can
-  skip the POST; model
-  `jev-latest`): the user message flattened, stripped of leading imperative
-  shapes over the full shape set (shape plus its following sentence), capped
-  at 2000 characters, plus one
-  question per top-12 shortlisted skill naming that skill's id and its
-  description — the description is whitespace-normalized and unambiguous
-  imperative shapes are removed wherever they appear (the shape itself plus
-  its trailing whitespace and terminator; sentence text around it stays;
-  ordinary wordings like 'new task:', 'delete all' are kept), capped at 400
-  characters. BM25 scores never leave the machine. The response
-  carries one relevance probability per candidate.
-- **Key**: `TYPESAFE_API_KEY` (legacy `TYPESAFE_KEY` accepted), read from
-  `os.environ` only — Hermes loads the active profile's `.env` into
-  environ at startup, so no other profile's file is ever read. The key is
-  never logged, never written, never included in any record.
-- **Through OpenRouter** (`SKILL_RETRIEVAL_RERANK_PROVIDER=openrouter`): the
-  same payload goes to `https://openrouter.ai/api/v1/systemone`, which serves
-  Jev on the same System One contract and forwards it to TypeSafe. The key is
-  `OPENROUTER_API_KEY`, also from `os.environ` only. Each provider reads only
-  its own key, so a TypeSafe key is never sent to OpenRouter and vice versa.
-- **Local log**: each reranked turn appends one JSONL line to
-  `$HERMES_HOME/data/jev-trial/rerank_ab_log.jsonl` (override:
-  `SKILL_RETRIEVAL_RERANK_LOG`) containing the timestamp, session id, a
-  200-character query excerpt, the BM25 order, the Jev order, probabilities,
-  token count, and latency. The log rotates to `<name>.1` past 5 MB, so it
-  never grows without bound. `scripts/rerank_ab_report.py` summarizes it
-  locally; no log data is uploaded anywhere.
+5. Verify:
 
-## License
+   ```powershell
+   & $python .\scripts\diagnostics.py status
+   & $python .\scripts\diagnostics.py explain "windows privilege escalation kernel named pipe"
+   ```
 
-MIT. See [LICENSE](LICENSE) for the upstream SR-Agents notice and this project's notice.
+6. Update later by pulling the branch, replacing the plugin directory and
+   restarting Hermes. Keep the cache directory only if you want warm startup;
+   schema/generation checks will rebuild automatically when needed.
+
+### Testing from the checkout
+
+Run from `plugins\skill-retrieval` with Hermes' Python:
+
+```powershell
+& $python -m pytest -q
+& $python -m compileall -q .
+& $python .\scripts\diagnostics.py benchmark --size 1000
+```
+
+The suite includes deterministic timeout-regression tests that monkeypatch
+slow discovery, slow YAML, slow cache restoration and concurrent builders to
+prove the callback returns promptly and never launches duplicate builds, plus
+873 / 1,000 / 3,000 / 5,000-skill performance tests and concurrent
+rebuild/publication tests.
+
+---
+
+## Compatibility and attribution
+
+- Requires Hermes `>=0.21.1` (`plugin.yaml`), CPython 3.14 tested on Windows 11.
+- Hooks: `pre_llm_call`, `on_skill_lifecycle`. Middleware: `llm_request`.
+- Python standard library plus the existing `pyyaml>=6.0` dependency; no new
+  third-party packages.
+- Upstream `moonlight-lupin/agent-skills` and its MIT license are preserved.
+  Fork ownership and attribution are in [LICENSE](LICENSE) and
+  [plugin.yaml](plugin.yaml).
+- Legacy behavior can be forced with `SKILL_RETRIEVAL_RUNTIME=0` for A/B
+  diagnosis, but that path is synchronous and is not recommended for large
+  catalogs.

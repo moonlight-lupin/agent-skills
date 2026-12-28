@@ -397,7 +397,7 @@ def test_get_index_cache_is_scoped_by_hermes_home(monkeypatch, tmp_path):
     second = br.get_index()
 
     assert first is not second
-    assert set(br._skills_by_home_and_id) == {
+    assert {k[0] if isinstance(k, tuple) else k for k in br._skills_by_home_and_id} == {
         str((tmp_path / "profile-a").resolve(strict=False)),
         str((tmp_path / "profile-b").resolve(strict=False)),
     }

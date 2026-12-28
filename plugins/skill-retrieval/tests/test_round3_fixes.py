@@ -262,7 +262,23 @@ def test_manifest_walk_stops_on_symlink_cycle(monkeypatch, tmp_path):
     root = tmp_path / "skills"
     root.mkdir()
     _write_skill(root, "nested", "nested", "inside")
-    (root / "loop").symlink_to(root, target_is_directory=True)
+    link = root / "loop"
+    try:
+        link.symlink_to(root, target_is_directory=True)
+    except OSError:
+        # Windows without SeCreateSymbolicLinkPrivilege: a junction creates
+        # the same directory cycle and is traversed by the same visited-set.
+        import os
+        import subprocess
+        if os.name != "nt":
+            raise
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(root)],
+            capture_output=True, text=True,
+        )
+        if result.returncode != 0:
+            import pytest
+            pytest.skip("cannot create symlink or junction: " + result.stderr.strip())
     _stub_manifest_roots(monkeypatch, root, tmp_path)
     manifest = br._corpus_manifest()
     assert manifest is not None

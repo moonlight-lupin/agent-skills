@@ -31,6 +31,7 @@ Configuration:
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import logging
 import os
@@ -85,6 +86,28 @@ except ImportError:  # direct-script import (no package context) or module missi
         def _jev_rerank(query, shortlist=None, rerank_candidates=12):
             return {"order": [s[0] for s in (shortlist or [])], "skipped": True,
                     "fallback_reason": "module_unavailable"}
+
+# Non-blocking index runtime (background indexing + persistent JSON cache).
+# Imported the same way as bm25_retriever so spec_from_file_location plugin
+# loading works without package context.
+_runtime_mod = None
+try:
+    from .scripts import index_runtime as _runtime_mod
+except ImportError:
+    try:
+        _rt_path = Path(__file__).resolve().parent / "scripts" / "index_runtime.py"
+        _rt = sys.modules.get("index_runtime")
+        if _rt is None or not getattr(_rt, "IndexRuntime", None):
+            _rt_spec = importlib.util.spec_from_file_location("index_runtime", _rt_path)
+            _rt = importlib.util.module_from_spec(_rt_spec)
+            sys.modules["index_runtime"] = _rt
+            _rt_spec.loader.exec_module(_rt)
+        _runtime_mod = _rt
+    except Exception:
+        logger.warning("skill-retrieval nonblocking runtime unavailable", exc_info=True)
+        _runtime_mod = None
+
+_runtime = None  # type: ignore[assignment]
 
 _DEFAULT_TOP_K = 6
 _COMPACT_SENTINEL = "<!-- skill-retrieval:compact -->"
@@ -775,6 +798,32 @@ def _on_llm_request(
     try:
         if not isinstance(request, dict):
             return None
+        runtime = _active_runtime()
+        if runtime is not None:
+            # First pass captures visible skill names without changing the
+            # request. Compaction is allowed only when the published index
+            # covers every advertised name for this session, so the prompt
+            # never advertises a skill that retrieval cannot return.
+            _, names = _rewrite_request(request, compact=False)
+            if names is not None:
+                _remember_capability_snapshot(session_id, names, platform or None)
+            compact = COMPACT_SYSTEM_PROMPT
+            if compact and names is not None:
+                try:
+                    compact = runtime.retrieval_ready(
+                        runtime.home_key(),
+                        visible_names=names,
+                        platform_hint=platform or None,
+                    )
+                except Exception:
+                    compact = False
+            if not compact or names is None:
+                return None
+            rewritten, names = _rewrite_request(request, compact=True)
+            if rewritten is None:
+                return None
+            return {"request": rewritten}
+
         rewritten, names = _rewrite_request(request, compact=COMPACT_SYSTEM_PROMPT)
         if names is not None:
             _remember_capability_snapshot(session_id, names, platform or None)
@@ -794,11 +843,164 @@ def _on_skill_lifecycle(action: str = "", **kwargs) -> None:
         if action != "loaded":
             clear_index_cache()
             _clear_session_rerank_cache()
+            runtime = _active_runtime()
+            if runtime is not None:
+                runtime.clear_rerank_cache()
+                runtime.request_refresh(
+                    runtime.home_key(), f"lifecycle:{action or 'unknown'}", force=True
+                )
     except Exception:
         logger.debug("on_skill_lifecycle cache clear failed", exc_info=True)
 
 
 # ─── Phase 2: Per-turn retrieval hook ───────────────────────────────────────
+
+def _active_runtime():
+    """Return the registered nonblocking runtime, or None for legacy tests."""
+    if _runtime is None or _runtime_mod is None:
+        return None
+    return _runtime
+
+
+def _runtime_enabled() -> bool:
+    raw = os.environ.get("SKILL_RETRIEVAL_RUNTIME", "1")
+    return str(raw).strip().lower() not in {"0", "false", "off", "no", "disabled"}
+
+
+def _memory_capability_kwargs(session_id: str) -> dict | None:
+    """In-memory-only counterpart of ``_capability_kwargs_for_session``.
+
+    Never touches the durable snapshot SQLite store — the hot callback may
+    not perform database I/O.
+    """
+    sid = session_id or ""
+    snap = _session_capability_snaps.get(sid)
+    if snap is None:
+        return None
+    captured_at, names = snap
+    if not sid and time.time() - captured_at > _SNAPSHOT_MAX_AGE_S:
+        _session_capability_snaps.pop(sid, None)
+        _session_platforms.pop(sid, None)
+        return None
+    _session_capability_snaps.move_to_end(sid)
+    kwargs: dict = {"visible_names": set(names) if names is not None else None}
+    plat = _session_platforms.get(sid)
+    if plat:
+        kwargs["platform_hint"] = plat
+    return kwargs
+
+
+def _runtime_rerank_key(session_id: str, user_message: str, skill_ids: list[str]) -> str:
+    h = hashlib.sha256()
+    h.update((session_id or "").encode("utf-8", "replace"))
+    h.update(b"\x00")
+    h.update((user_message or "").encode("utf-8", "replace"))
+    h.update(b"\x00")
+    h.update("\x1f".join(skill_ids).encode("utf-8", "replace"))
+    return h.hexdigest()
+
+
+def _on_pre_llm_call_runtime(runtime, session_id, user_message, kwargs) -> dict | None:
+    """Hot path: pure in-memory retrieval from the published immutable index."""
+    resolved_sid = _resolve_session_id(session_id)
+    cap_kwargs = _memory_capability_kwargs(resolved_sid)
+    first_turn_without_snapshot = bool(kwargs.get("is_first_turn")) and cap_kwargs is None
+    if cap_kwargs is None and resolved_sid and not first_turn_without_snapshot:
+        logger.debug("No capability snapshot for session %s — skipping", resolved_sid)
+        return None
+    visible_names = cap_kwargs.get("visible_names") if cap_kwargs else None
+    platform = cap_kwargs.get("platform_hint") if cap_kwargs else None
+    if not platform:
+        raw_platform = kwargs.get("platform") or kwargs.get("platform_hint")
+        if isinstance(raw_platform, str) and raw_platform.strip():
+            platform = raw_platform.strip()
+    home = runtime.home_key()
+    if platform:
+        runtime.register_platform(home, platform)
+    retrieved = runtime.query(
+        home,
+        user_message or "",
+        top_k=TOP_K,
+        visible_names=visible_names,
+        platform_hint=platform,
+    )
+    if not retrieved:
+        return None
+    results, infos = retrieved
+    if not results:
+        return None
+
+    rerank_note = ""
+    if RERANK_MODE == "jev" and len(results) >= 2:
+        ids = [sid for sid, _score in results]
+        key = _runtime_rerank_key(resolved_sid, user_message or "", ids)
+        cached_order = runtime.cached_rerank(key)
+        if cached_order:
+            score_by_id = dict(results)
+            reordered = [
+                (sid, score_by_id[sid]) for sid in cached_order if sid in score_by_id
+            ]
+            seen = {sid for sid, _score in reordered}
+            reordered.extend((sid, score) for sid, score in results if sid not in seen)
+            if len(reordered) == len(results):
+                results = reordered
+                rerank_note = "\n<!-- jev rerank: applied (precomputed) -->"
+        else:
+            shortlist = []
+            for skill_id, score in results:
+                info = infos.get(skill_id) or {}
+                shortlist.append((skill_id, score, str(info.get("description") or "")))
+
+            def _background_rerank(query=user_message or "", sl=shortlist):
+                rr = _jev_rerank(query, sl)
+                if not rr or rr.get("skipped"):
+                    return None
+                order = list(rr.get("order") or [])
+                expected = {s[0] for s in sl}
+                if len(order) != len(sl) or set(order) != expected:
+                    return None
+                return order
+
+            runtime.schedule_rerank(key, _background_rerank)
+
+    dropped = len(results) - INJECT_K
+    if dropped > 0:
+        if rerank_note:
+            rerank_note = rerank_note.replace(
+                " -->", f", kept top {INJECT_K}/{len(results)} -->"
+            )
+        results = results[:INJECT_K]
+
+    t_inject = time.perf_counter()
+    lines = [
+        "## Retrieved Skills (top-K relevant to your query)",
+        "Load any of these with skill_view(name) if relevant:",
+        "",
+    ]
+    for skill_id, _score in results:
+        info = infos.get(skill_id)
+        if not info:
+            continue
+        name = info.get("name") or skill_id
+        desc = str(info.get("description") or "")
+        if len(desc) > 200:
+            desc = desc[:197] + "..."
+        lines.append(f"- **{name}** ({skill_id}): {desc}")
+    if len(lines) == 3:
+        return None
+    if rerank_note:
+        lines.append(rerank_note.lstrip("\n"))
+    context = "\n".join(lines)
+    try:
+        runtime.metrics.record(
+            "context_injection",
+            (time.perf_counter() - t_inject) * 1000.0,
+        )
+    except Exception:
+        pass
+    logger.debug("Injected %d skills for session %s", len(results), resolved_sid)
+    return {"context": context}
+
 
 def _on_pre_llm_call(session_id: str, user_message: str, **kwargs) -> dict | None:
     """pre_llm_call hook — inject top-K relevant skills per turn.
@@ -807,6 +1009,9 @@ def _on_pre_llm_call(session_id: str, user_message: str, **kwargs) -> dict | Non
     a "context" key whose value is appended to the user message.
     """
     try:
+        runtime = _active_runtime()
+        if runtime is not None:
+            return _on_pre_llm_call_runtime(runtime, session_id, user_message, kwargs)
         cap_kwargs = _capability_kwargs_for_session(session_id)
         # pre_llm_call runs before llm_request, so turn 1 has no snapshot yet.
         # Single-turn sessions would otherwise compact the prompt and never
@@ -921,8 +1126,29 @@ def _on_pre_llm_call(session_id: str, user_message: str, **kwargs) -> dict | Non
 
 def register(ctx):
     """Register public surfaces: pre_llm_call, llm_request, on_skill_lifecycle."""
+    global _runtime
     if not COMPACT_SYSTEM_PROMPT:
         logger.info("System prompt compaction disabled by SKILL_RETRIEVAL_COMPACT")
+
+    if _runtime_mod is not None and _runtime_enabled():
+        try:
+            if _runtime is not None:
+                try:
+                    _runtime.stop()
+                except Exception:
+                    pass
+            rt = _runtime_mod.IndexRuntime()
+            rt.start()
+            rt.request_refresh(rt.home_key(), "plugin-init")
+            _runtime = rt
+        except Exception:
+            logger.warning(
+                "Nonblocking index runtime failed to start; falling back to legacy retrieval",
+                exc_info=True,
+            )
+            _runtime = None
+    else:
+        logger.info("Nonblocking index runtime disabled; using legacy retrieval path")
 
     try:
         ctx.register_middleware("llm_request", _on_llm_request)

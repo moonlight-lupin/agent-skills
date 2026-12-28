@@ -19,6 +19,30 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 _YAML_MODULE = None
+_LOAD_TIMING = threading.local()
+
+
+def begin_load_phase_timing() -> dict:
+    """Start collecting per-phase timings for the current thread's load."""
+    _LOAD_TIMING.current = {}
+    return _LOAD_TIMING.current
+
+
+def end_load_phase_timing() -> dict:
+    """Stop collecting timings and return the accumulated dict."""
+    current = getattr(_LOAD_TIMING, "current", None)
+    if current is None:
+        return {}
+    try:
+        return dict(current)
+    finally:
+        _LOAD_TIMING.current = None
+
+
+def _phase_add(name: str, seconds: float) -> None:
+    current = getattr(_LOAD_TIMING, "current", None)
+    if current is not None:
+        current[name] = current.get(name, 0.0) + seconds
 
 
 def _yaml_module():
@@ -48,9 +72,20 @@ def _yaml_module():
 try:
     from hermes_constants import get_config_path, get_hermes_home, get_skills_dir
 except ImportError:  # pragma: no cover - standalone test fallback
-    def get_hermes_home() -> Path:
+    def _fallback_hermes_home() -> Path:
+        """Resolve HERMES_HOME the same way native Windows Hermes does."""
         val = os.environ.get("HERMES_HOME", "").strip()
-        return Path(val).expanduser() if val else Path.home() / ".hermes"
+        if val:
+            return Path(val).expanduser()
+        local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+        if local_app_data:
+            return Path(local_app_data) / "hermes"
+        if os.name == "nt":
+            return Path.home() / "AppData" / "Local" / "hermes"
+        return Path.home() / ".hermes"
+
+    def get_hermes_home() -> Path:
+        return _fallback_hermes_home()
 
     def get_config_path() -> Path:
         return get_hermes_home() / "config.yaml"
@@ -204,6 +239,15 @@ def tokenize(text: str) -> list[str]:
 # ─── Skill corpus loader ──────────────────────────────────────────────────────
 
 def _parse_skill_md(skill_md: Path) -> tuple[str, str, str]:
+    """Timed wrapper around ``_parse_skill_md_untimed`` for diagnostics."""
+    t0 = time.perf_counter()
+    try:
+        return _parse_skill_md_untimed(skill_md)
+    finally:
+        _phase_add("parse_skill_s", time.perf_counter() - t0)
+
+
+def _parse_skill_md_untimed(skill_md: Path) -> tuple[str, str, str]:
     """Return (name, description, body_preview) parsed from a SKILL.md frontmatter.
 
     Returns ("", "", "") for valid frontmatter with missing name/description.
@@ -273,19 +317,38 @@ def _iter_skill_files(root: Path, prefix: str = "") -> list[tuple[Path, str, str
     plugin-bundled skills can't collide with standalone ones.
     """
     out: list[tuple[Path, str, str]] = []
-    if not root.exists():
+    try:
+        if not root.exists():
+            return out
+    except OSError:
         return out
-    for skill_md in sorted(root.rglob("SKILL.md")):
-        rel_parts = skill_md.relative_to(root).parts
-        if any(part in _SKIP_DIRS for part in rel_parts):
-            continue
-        skill_dir = skill_md.parent
-        # Normalize to forward slashes: on Windows str(Path) yields
-        # backslashes, which break skill_id lookups and cross-platform tests.
-        rel_parts = skill_dir.relative_to(root).parts
-        rel_name = prefix + "/".join(rel_parts)
-        leaf_name = skill_dir.name
-        out.append((skill_md, rel_name, leaf_name))
+    def _on_walk_error(_exc) -> None:
+        return None
+    try:
+        for dirpath, dirnames, filenames in os.walk(root, onerror=_on_walk_error, followlinks=False):
+            dirnames[:] = sorted(
+                d for d in dirnames
+                if d not in _SKIP_DIRS
+                and not (os.name == "nt" and ":" in d)
+            )
+            if "SKILL.md" not in filenames:
+                continue
+            skill_md = Path(dirpath) / "SKILL.md"
+            try:
+                rel_parts = skill_md.relative_to(root).parts
+            except ValueError:
+                continue
+            if any(part in _SKIP_DIRS for part in rel_parts):
+                continue
+            skill_dir = skill_md.parent
+            # Normalize to forward slashes: on Windows str(Path) yields
+            # backslashes, which break skill_id lookups and cross-platform tests.
+            rel_parts = skill_dir.relative_to(root).parts
+            rel_name = prefix + "/".join(rel_parts)
+            leaf_name = skill_dir.name
+            out.append((skill_md, rel_name, leaf_name))
+    except OSError as exc:
+        logger.warning("Skill directory walk aborted under %s: %s", root, exc)
     return out
 
 

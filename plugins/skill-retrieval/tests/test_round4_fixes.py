@@ -149,6 +149,9 @@ def test_org_marker_create_switch_and_delete_change_manifest(monkeypatch, tmp_pa
 
 
 def test_local_colon_directory_is_not_indexed(monkeypatch, tmp_path):
+    if os.name == "nt":
+        import pytest
+        pytest.skip("Win32 path resolution rejects ':' in directory names")
     importlib.reload(br)
     skills = _point_legacy(monkeypatch, tmp_path)
     _write_skill(skills, "foo:bar", "foo:bar", "local colon skill")

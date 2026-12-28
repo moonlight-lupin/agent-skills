@@ -49,3 +49,14 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Fork modifications (nonblocking background index runtime, persistent cache,
+retrieval improvements, diagnostics and documentation):
+
+Copyright (c) 2026 rtrappman-dev
+https://github.com/rtrappman-dev/agent-skills
+
+These modifications are licensed under the MIT License under the same terms
+reproduced above. The upstream copyright notices are preserved.
