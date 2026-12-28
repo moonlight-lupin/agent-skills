@@ -71,7 +71,7 @@ def _install_hermes_stubs(monkeypatch, *, conditions_map=None):
     pb._skill_should_show = _should_show
 
     def _parse_like_hermes(skill_file):
-        name, desc = br._parse_skill_md(skill_file)
+        name, desc, _body = br._parse_skill_md(skill_file)
         return True, {"name": name}, desc
 
     pb._parse_skill_file = _parse_like_hermes
@@ -189,6 +189,20 @@ def test_no_capability_args_fails_open(monkeypatch, tmp_path):
     skills = br.load_active_skills()
     ids = {s["frontmatter_name"] for s in skills}
     assert "gated-skill" in ids
+
+
+def test_visible_names_allowlist_excludes_unlisted(monkeypatch, tmp_path):
+    """visible_names is a direct allowlist: unlisted skills are dropped."""
+    br = _load_fresh()
+    root = tmp_path / "skills"
+    _write_skill(root, "ok", "plain-skill", "always visible")
+    _write_skill(root, "gated", "gated-skill", "quasarneedle9z")
+    stubs = _install_hermes_stubs(monkeypatch)
+    _point_discovery_at(monkeypatch, stubs, root)
+    skills = br.load_active_skills(visible_names=frozenset({"plain-skill"}))
+    names = {s["frontmatter_name"] for s in skills}
+    assert "plain-skill" in names
+    assert "gated-skill" not in names
 
 
 # ─── Divergence 2: plugin skills from Hermes' registry, not raw dirs ───────

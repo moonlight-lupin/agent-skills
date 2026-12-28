@@ -1,0 +1,2835 @@
+diff --git a/README.md b/README.md
+index 11abfcc..de14f3d 100644
+--- a/README.md
++++ b/README.md
+@@ -54,7 +54,7 @@ agent_skills/
+ │   └── disk-triage/                  ← triage survey → safe/ask buckets → execute → verify delta (renamed from disk-cleanup — bundled Hermes plugin now owns that name)
+ └── plugins/                          ← installable Hermes Agent plugins
+     ├── skill-retrieval/              ← BM25 retrieval that injects the top-K relevant skills per turn
+-    ├── dev-pipeline/              ← eight-skill development pipeline (orchestrator/grill/spec/test-evals/build/review-commit + briefs + review-lessons) with a pre_tool_call create-gate hook
++    ├── assay/              ← eight-skill development pipeline (orchestrator/grill/spec/test-evals/build/review-commit + briefs + review-lessons) with a pre_tool_call create-gate hook
+     ├── skill-governance/          ← skill provenance + drift acks + advisory contrastive probes behind one composed hook surface (successor to the retired skill-manifest + contrastive-advisor plugins)
+     └── lumen/                     ← LLM wiki plugin: methodology + memory-fed curator
+ ```
+@@ -95,7 +95,7 @@ New skills are added as folders under the relevant domain directory.
+ | [operator-brain](agent-ops/operator-brain/) | agent-ops | 10-module behavioral stack from Anthropic's Fable 5 and Fable 5.1 guides: act, lead with outcome, ground every claim, narrate long work, stay surgical | — |
+ | [hermes-onboarding](agent-ops/hermes-onboarding/) | agent-ops | 21-step customer onboarding: gateway, dashboard, memory, search, guardrails, maintenance crons | disk-triage, log-analyzer |
+ | [disk-triage](devops/disk-triage/) | devops | Triage disk space: survey all mounts → safe/ask buckets → execute approved set → verify delta (renamed from disk-cleanup; the bundled Hermes `disk-cleanup` plugin owns that name) | — |
+-| [dev-pipeline](plugins/dev-pipeline/) | plugins | Development pipeline: orchestrator → grill → spec → test-evals → build → review-commit (plus briefs, review-lessons, and debug — nine bundled skills), planned by S0-S3 complexity and reviewed by R0-R3 risk (T0-T3 review-tier aliases), with terminal-backed engineering capability discovery/evidence/gates and a pre_tool_call create-gate that blocks new software-development skills unless a single-use allow flag is consumed | skill-quality-review |
++| [assay](plugins/assay/) | plugins | Development pipeline: orchestrator → grill → spec → test-evals → build → review-commit (plus briefs, review-lessons, and debug — nine bundled skills), planned by S0-S3 complexity and reviewed by R0-R3 risk (T0-T3 review-tier aliases), with terminal-backed engineering capability discovery/evidence/gates and a pre_tool_call create-gate that blocks new software-development skills unless a single-use allow flag is consumed | skill-quality-review |
+ | [skill-governance](plugins/skill-governance/) | plugins | Consolidated skill provenance and governance: manifest fingerprints + drift acks and advisory-only contrastive probes behind one composed hook surface, conservative `governance.records` join, non-destructive legacy state import, and one clearance Automation Blueprint (`/blueprint`-adopted, no self-installed cron; sole successor to the retired skill-manifest + contrastive-advisor plugins) | — |
+ 
+ > **Related work:** [Odysseus](https://github.com/pewdiepie-archdaemon/odysseus) (PewDiePie's self-hosted AI workspace) ships similar features as a standalone web app — "Deep Research" and "Compare" — while `deep-research` and `model-compare` cover the same ground as pure-prompt workflows + stdlib scripts inside any agent's tool loop.
+@@ -133,13 +133,13 @@ A Hermes plugin that turns an agent's conversation history and memory into a mai
+ 
+ Install by copying or symlinking `plugins/lumen/` into `~/.hermes/plugins/` (or your profile's `plugins/`), enable it with `hermes plugins enable lumen` (user plugins are opt-in), then restart the gateway. Tests: `python3 -m pytest plugins/lumen/tests/`.
+ 
+-### dev-pipeline
++### assay
+ 
+-A Hermes plugin that guards skill creation and carries the development pipeline as six bundled stage skills (`dev-pipeline:orchestrator` → `dev-pipeline:grill` → `dev-pipeline:spec` → `dev-pipeline:test-evals` → `dev-pipeline:build` → `dev-pipeline:review-commit`) plus `briefs` and a `review-lessons` library. A `pre_tool_call` gate blocks bare-name creation of new software-development skills unless a single-use `.allow-create` flag is consumed — the loop concepts that used to live in a standalone build-review-loop skill now ship as these bundled skills.
++A Hermes plugin that guards skill creation and carries the development pipeline as six bundled stage skills (`assay:orchestrator` → `assay:grill` → `assay:spec` → `assay:test-evals` → `assay:build` → `assay:review-commit`) plus `briefs` and a `review-lessons` library. A `pre_tool_call` gate blocks bare-name creation of new software-development skills unless a single-use `.allow-create` flag is consumed — the loop concepts that used to live in a standalone build-review-loop skill now ship as these bundled skills.
+ 
+-Install by copying or symlinking `plugins/dev-pipeline/` into `~/.hermes/plugins/` (or your profile's `plugins/`), then restart the gateway. Tests: `python3 -m pytest plugins/dev-pipeline/tests/`.
++Install by copying or symlinking `plugins/assay/` into `~/.hermes/plugins/` (or your profile's `plugins/`), then restart the gateway. Tests: `python3 -m pytest plugins/assay/tests/`.
+ 
+-v0.4 adds native capability discovery, approved installation, engineering checks, LSP and AST search, and a commit-bound evidence gate. See [engineering capability management](plugins/dev-pipeline/skills/orchestrator/references/engineering-evidence.md) for setup and limits.
++v0.4 adds native capability discovery, approved installation, engineering checks, LSP and AST search, and a commit-bound evidence gate. See [engineering capability management](plugins/assay/skills/orchestrator/references/engineering-evidence.md) for setup and limits.
+ 
+ ### skill-governance
+ 
+diff --git a/mlops/paired-agent-eval/SKILL.md b/mlops/paired-agent-eval/SKILL.md
+index 93c8ca8..a2902db 100644
+--- a/mlops/paired-agent-eval/SKILL.md
++++ b/mlops/paired-agent-eval/SKILL.md
+@@ -7,7 +7,7 @@ metadata:
+   author: moonlight-lupin
+   platforms: [linux, macos, windows]
+   hermes:
+-    tags: [evaluation, benchmark, dev-pipeline, ab-testing]
++    tags: [evaluation, benchmark, assay, ab-testing]
+     related_skills: [agent-skills-repo-maintenance, model-compare]
+ ---
+ 
+@@ -17,21 +17,21 @@ metadata:
+ 
+ Answers "does tiered pipeline processing justify its cost" with matched task
+ pairs: a single-agent baseline arm versus a pipeline arm (tier flow per the
+-dev-pipeline size-tiers), on identical pinned trees with identical up-front
++assay size-tiers), on identical pinned trees with identical up-front
+ acceptance suites. Cost side (elapsed, tokens, review rounds) is measured
+ directly; quality side comes from the acceptance suite plus a blinded,
+ severity-weighted defect scorer. Analyzer:
+-`plugins/dev-pipeline/benchmarks/compare_runs.py` in the agent-skills mirror
++`plugins/assay/benchmarks/compare_runs.py` in the agent-skills mirror
+ (schema: task_id, variant baseline/pipeline, tier T0-T3, elapsed_s, tokens,
+ success, regressions, review_rounds).
+ 
+ ## When to Use
+ 
+-Load this skill when the user asks whether the dev-pipeline (or any staged
++Load this skill when the user asks whether the assay (or any staged
+ agent workflow) is worth its cost — "run an A/B pilot", "empirically test
+ whether T2/T3 justify their overhead", "evaluate the pipeline against a
+ baseline" — or when asked to analyze results produced by
+-`plugins/dev-pipeline/benchmarks/compare_runs.py`. Do not use for single-side
++`plugins/assay/benchmarks/compare_runs.py`. Do not use for single-side
+ PR review (see agent-skills-repo-maintenance).
+ 
+ ## Procedure
+@@ -63,7 +63,7 @@ PR review (see agent-skills-repo-maintenance).
+ 3. **Fix one coder model for BOTH arms.** The experiment measures PROCESS, not
+    model. Baseline = a single codex exec given TASK.md + suite, work
+    autonomously, commit, print FINAL_STATUS. Pipeline arm = the tier's flow.
+-4. **Tier flow menu (from the dev-pipeline size-tiers doc):**
++4. **Tier flow menu (from the assay size-tiers doc):**
+    - T1: no grill/spec turn (acceptance criteria inline in the plan), one
+      implementer batch, NO per-task review, Step A by the orchestrator, Step B
+      one lane, confirm budget 1.
+diff --git a/plugins/assay/CHANGELOG.md b/plugins/assay/CHANGELOG.md
+new file mode 100755
+index 0000000..29682f1
+--- /dev/null
++++ b/plugins/assay/CHANGELOG.md
+@@ -0,0 +1,19 @@
++# Assay (formerly dev-pipeline)
++
++0.8.0 renamed the plugin `dev-pipeline` to `assay`. Entries below 0.8.0
++shipped under the old name and retain it: the historical labels match the
++GitHub release tags. The directory `plugins/assay/` is the same plugin
++under its new name; the lane schema key is now `assay-lanes.v1`.
++
++## 0.8.0
++
++- Renamed the plugin and every surface: `plugins/dev-pipeline` →
++  `plugins/assay`, the skill namespace (`dev-pipeline:*` → `assay:*`), the
++  lane schema (`dev-pipeline-lanes.v1` → `assay-lanes.v1`), the project
++  scope dir (`.dev-pipeline` → `.assay`), the env var
++  (`DEV_PIPELINE_LANES` → `DEV_ASSAY_LANES`), and the machine override dir
++  (`~/.hermes/dev-pipeline` → `~/.hermes/assay`). No behavior change.
++- Machine operators: rename the override dir, then re-enable `assay` in the
++  plugin list.
++
++
+diff --git a/plugins/dev-pipeline/__init__.py b/plugins/assay/__init__.py
+similarity index 95%
+rename from plugins/dev-pipeline/__init__.py
+rename to plugins/assay/__init__.py
+index 2bd7243..770adee 100755
+--- a/plugins/dev-pipeline/__init__.py
++++ b/plugins/assay/__init__.py
+@@ -1,4 +1,4 @@
+-"""dev-pipeline plugin — create-gate policy hook.
++"""assay plugin — create-gate policy hook.
+ 
+ Registers a ``pre_tool_call`` POLICY hook that vets ``skill_manage`` calls
+ carrying ``create`` targets.
+@@ -9,7 +9,7 @@ What is gated
+     non-string, or absent — never blocks and never consumes the flag, but it
+     DOES count toward the batch rule: an ungated create can add a frontmatter
+     claimant mid-batch, so it participates in the multi-entry decision.
+-    Registered plugin skill names (``dev-pipeline:<stage>``) pass through as
++    Registered plugin skill names (``assay:<stage>``) pass through as
+     already-existing.
+ 
+ One flag, one create
+@@ -31,7 +31,7 @@ Existence check (runtime parity)
+     descended). Multiple distinct frontmatter claimants are ambiguous —
+     the runtime refuses to guess and creates fresh, so the gate gates it.
+     The walker history and round-by-round fix records live in
+-    ``plugins/dev-pipeline/CHANGELOG.md``.
++    ``plugins/assay/CHANGELOG.md``.
+ 
+ Batches are gated STRICTER than the runtime
+     Both payload shapes are examined (flat create; ``operations`` as list,
+@@ -81,7 +81,7 @@ logger = logging.getLogger(__name__)
+ # This plugin's OWN bundled stage skills. register() registers them under their
+ # QUALIFIED names '<namespace>:<name>' (hermes_cli/plugins_content.py
+ # ``register_skill``: ``qualified = f"{namespace}:{name}"`` with namespace =
+-# ``manifest.skill_namespace or manifest.name`` -> 'dev-pipeline:spec', etc).
++# ``manifest.skill_namespace or manifest.name`` -> 'assay:spec', etc).
+ # The bare names ('spec', 'build', ...) are NOT registered skill names — a
+ # create of a bare stage name is a genuinely NEW skill and requires the flag.
+ _BUNDLED_SKILLS = (
+@@ -98,22 +98,22 @@ _BUNDLED_SKILLS = (
+     "setup-lanes",      # v0.7.0: interview + deterministic lanes.py setup — coder config and reviewer lanes
+ )
+ 
+-_PLUGIN_SKILL_NAMESPACE = "dev-pipeline"
++_PLUGIN_SKILL_NAMESPACE = "assay"
+ 
+ _FLAG_BASENAME = ".allow-create"
+ 
+ # v0.5.0 discoverability: registered plugin skills are NOT listed in Hermes'
+-# <available_skills> index — they load only via skill_view("dev-pipeline:<name>"),
++# <available_skills> index — they load only via skill_view("assay:<name>"),
+ # so a plain "build X" would never reach the orchestrator. When the host
+ # exposes register_system_prompt_section, register() adds ONE short router hint
+ # to the system prompt. The hint carries NO pipeline detail, risk table, or
+ # model names: everything heavy lives in the skill that skill_view loads on
+ # demand. Keep it well under the host's max_chars (aim <= 800 characters).
+-_SYSTEM_PROMPT_SECTION_ID = "dev-pipeline-orchestrator-hint"
++_SYSTEM_PROMPT_SECTION_ID = "assay-orchestrator-hint"
+ _SYSTEM_PROMPT_SECTION_TEXT = (
+-    "dev-pipeline coding router: when the user asks to build, implement, add, "
++    "assay coding router: when the user asks to build, implement, add, "
+     "fix, debug, or review code and has not named a phase, load "
+-    'skill_view("dev-pipeline:orchestrator") and follow it instead of '
++    'skill_view("assay:orchestrator") and follow it instead of '
+     "starting a free-form build. It classifies the ask and routes to the "
+     "right bundled stage skill."
+ )
+@@ -150,7 +150,7 @@ def _scanner_exclusions() -> tuple[frozenset, frozenset]:
+         return frozenset(EXCLUDED_SKILL_DIRS), frozenset(SKILL_SUPPORT_DIRS)
+     except Exception:
+         logger.debug(
+-            "dev-pipeline create-gate: agent.skill_utils constants unavailable; "
++            "assay create-gate: agent.skill_utils constants unavailable; "
+             "using mirrored exclusion fallbacks", exc_info=True)
+         return _EXCLUDED_SKILL_DIRS_FALLBACK, _SKILL_SUPPORT_DIRS_FALLBACK
+ 
+@@ -171,7 +171,7 @@ def _hermes_home() -> str:
+ 
+         return str(get_hermes_home())
+     except Exception:
+-        logger.debug("dev-pipeline create-gate: hermes_constants unavailable", exc_info=True)
++        logger.debug("assay create-gate: hermes_constants unavailable", exc_info=True)
+         return os.environ.get("HERMES_HOME") or os.path.expanduser(os.path.join("~", ".hermes"))
+ 
+ 
+@@ -194,7 +194,7 @@ def _skill_roots() -> list[str]:
+         for d in get_all_skills_dirs():
+             roots.append(str(d))
+     except Exception:
+-        logger.debug("dev-pipeline create-gate: runtime skill roots unavailable", exc_info=True)
++        logger.debug("assay create-gate: runtime skill roots unavailable", exc_info=True)
+     home = _hermes_home()
+     roots.append(os.path.join(home, "skills"))
+     seen: set[str] = set()
+@@ -228,11 +228,11 @@ def _name_well_formed(name: str) -> bool:
+ 
+ 
+ def _registered_plugin_skill(name: str) -> bool:
+-    """'dev-pipeline:<stage>' — the qualified name register_skill actually registers.
++    """'assay:<stage>' — the qualified name register_skill actually registers.
+ 
+     hermes_cli/plugins_content.py, register_skill(): ``qualified =
+     f\"{namespace}:{name}\"`` (namespace = ``manifest.skill_namespace or
+-    manifest.name``, dev-pipeline is a local plugin so the namespace is its
++    manifest.name``, assay is a local plugin so the namespace is its
+     manifest name). Names of OTHER plugins' namespaces are unknown here and do
+     NOT count as existing.
+     """
+@@ -280,7 +280,7 @@ def _frontmatter_name(skill_md: str):
+         with open(skill_md, "r", encoding="utf-8-sig", errors="replace") as f:
+             content = f.read(4000)
+     except OSError:
+-        logger.debug("dev-pipeline create-gate: frontmatter read failed for %s", skill_md, exc_info=True)
++        logger.debug("assay create-gate: frontmatter read failed for %s", skill_md, exc_info=True)
+         return None
+     try:
+         from agent.skill_utils import parse_frontmatter
+@@ -366,7 +366,7 @@ def _walk_find_dir(root: str, name: str) -> bool:
+     if seen_skill_md > _WALK_GUARD and not _walk_guard_warned:
+         _walk_guard_warned = True
+         logger.warning(
+-            "dev-pipeline create-gate: large skills root (%d SKILL.md dirs > guard %d) at %s — "
++            "assay create-gate: large skills root (%d SKILL.md dirs > guard %d) at %s — "
+             "walk completed in full; guard is diagnostic only, never truncated",
+             seen_skill_md, _WALK_GUARD, root)
+     return False
+@@ -420,7 +420,7 @@ def _walk_find_frontmatter(root: str, name: str) -> set[str]:
+     if seen_skill_md > _WALK_GUARD and not _walk_guard_warned:
+         _walk_guard_warned = True
+         logger.warning(
+-            "dev-pipeline create-gate: large skills root (%d SKILL.md dirs > guard %d) at %s — "
++            "assay create-gate: large skills root (%d SKILL.md dirs > guard %d) at %s — "
+             "walk completed in full; guard is diagnostic only, never truncated",
+             seen_skill_md, _WALK_GUARD, root)
+     return fm_matches
+@@ -445,7 +445,7 @@ def _root_is_excluded(root: str) -> bool:
+         return bool(is_excluded_skill_path(root))
+     except Exception:
+         logger.debug(
+-            "dev-pipeline create-gate: agent.skill_utils.is_excluded_skill_path "
++            "assay create-gate: agent.skill_utils.is_excluded_skill_path "
+             "unavailable for root %s; falling back to the mirrored full-path rule",
+             root, exc_info=True)
+         return _root_is_excluded_fallback(root)
+@@ -496,7 +496,7 @@ def _file_is_excluded(skill_md: str) -> bool:
+         return bool(is_excluded_skill_path(skill_md))
+     except Exception:
+         logger.debug(
+-            "dev-pipeline create-gate: agent.skill_utils.is_excluded_skill_path "
++            "assay create-gate: agent.skill_utils.is_excluded_skill_path "
+             "unavailable for %s; falling back to the mirrored full-path rule",
+             skill_md, exc_info=True)
+         return _root_is_excluded_fallback(skill_md)
+@@ -551,7 +551,7 @@ def _skill_dir_exists(name: str, category=None) -> bool:
+         return True  # unique frontmatter-name holder: the runtime's last-resort match
+     if len(fm_hits) > 1:
+         logger.warning(
+-            "dev-pipeline create-gate: display name %r is ambiguous (%d skills claim it) — "
++            "assay create-gate: display name %r is ambiguous (%d skills claim it) — "
+             "runtime refuses to guess; directory names still resolve", name, len(fm_hits))
+     return False
+ 
+@@ -710,7 +710,7 @@ def _flag_directive() -> str:
+     hook would never look for.
+     """
+     return (
+-        "New skill blocked - the dev-pipeline create-gate reserves new "
++        "New skill blocked - the assay create-gate reserves new "
+         "SOFTWARE-DEVELOPMENT skills for explicit user consent. Ask the user to "
+         "create the single-use allow flag "
+         f"(echo ok > {_flag_path()}), then retry once; the hook consumes the "
+@@ -814,7 +814,7 @@ def _decide(tool_name: str, args):
+             _flag_directive()
+             + f" (Note: the allow flag could not be removed: {exc} — it is left in place.)")
+     logger.info(
+-        "dev-pipeline create-gate: allow flag consumed; one create=%r honored", name)
++        "assay create-gate: allow flag consumed; one create=%r honored", name)
+     return None
+ 
+ 
+@@ -848,7 +848,7 @@ def register(ctx):
+             ctx.register_skill(
+                 skill_name, os.path.join(plugin_dir, "skills", skill_name, "SKILL.md"))
+         except Exception as exc:
+-            logger.warning("dev-pipeline: register_skill(%s) failed: %s", skill_name, exc)
++            logger.warning("assay: register_skill(%s) failed: %s", skill_name, exc)
+     ctx.register_hook("pre_tool_call", _on_pre_tool_call)
+     # Keep legacy skill-only contexts usable; modern Hermes exposes register_tool.
+     if callable(getattr(ctx, "register_tool", None)):
+@@ -862,6 +862,6 @@ def register(ctx):
+                 _SYSTEM_PROMPT_SECTION_ID, _SYSTEM_PROMPT_SECTION_TEXT)
+         except Exception as exc:
+             logger.warning(
+-                "dev-pipeline: register_system_prompt_section(%s) failed: %s",
++                "assay: register_system_prompt_section(%s) failed: %s",
+                 _SYSTEM_PROMPT_SECTION_ID, exc)
+-    logger.info("dev-pipeline plugin registered (pre_tool_call skill-create gate, %d bundled skills)", len(_BUNDLED_SKILLS))
++    logger.info("assay plugin registered (pre_tool_call skill-create gate, %d bundled skills)", len(_BUNDLED_SKILLS))
+diff --git a/plugins/dev-pipeline/benchmarks/EVIDENCE.md b/plugins/assay/benchmarks/EVIDENCE.md
+similarity index 97%
+rename from plugins/dev-pipeline/benchmarks/EVIDENCE.md
+rename to plugins/assay/benchmarks/EVIDENCE.md
+index feb40cb..c6e05f4 100644
+--- a/plugins/dev-pipeline/benchmarks/EVIDENCE.md
++++ b/plugins/assay/benchmarks/EVIDENCE.md
+@@ -6,7 +6,7 @@ Method notes live in `compare_runs.py` (offline analyzer) and the
+ ## Design (identical for every pair)
+ 
+ - **Same coder model on both arms.** One arm builds the task in ONE
+-  autonomous pass. The other runs the dev-pipeline flow (grill → spec/plan
++  autonomous pass. The other runs the assay flow (grill → spec/plan
+   → staged build tasks → per-task reviews → final gate), paying its own
+   review cost. The contrast is process vs process, never model vs model.
+ - **Red test suites authored before dispatch** and never shown to either
+diff --git a/plugins/dev-pipeline/benchmarks/README.md b/plugins/assay/benchmarks/README.md
+similarity index 92%
+rename from plugins/dev-pipeline/benchmarks/README.md
+rename to plugins/assay/benchmarks/README.md
+index 25a6788..26f99b7 100644
+--- a/plugins/dev-pipeline/benchmarks/README.md
++++ b/plugins/assay/benchmarks/README.md
+@@ -1,4 +1,4 @@
+-# Independent P1 Dev Pipeline evaluation
++# Independent P1 Assay evaluation
+ 
+ ## Goal
+ 
+@@ -11,7 +11,7 @@ independent from the five-plugin P0 integration PR.
+ - Runs the existing create-gate test matrix through repository CI.
+ - Unit-tests paired, tier-stratified outcome aggregation and bad-input rejection.
+ - Provides an offline analyzer for two real executions of **the same task**:
+-  one baseline single-agent run, and one Dev Pipeline run.
++  one baseline single-agent run, and one Assay run.
+ 
+ No actual Hermes/CLI agent was executed by the analyzer. The analytics tests
+ use synthetic cases strictly to validate calculations, **not** as evidence
+@@ -35,7 +35,7 @@ that the pipeline improves quality.
+    values are rejected as recording errors. Keep potentially sensitive
+    prompts/logs **outside Git**.
+ 5. Run:
+-   `python plugins/dev-pipeline/benchmarks/compare_runs.py runs.jsonl --output results.json`
++   `python plugins/assay/benchmarks/compare_runs.py runs.jsonl --output results.json`
+ 6. Compare quality and costs per tier, not just overall. A baseline that
+    completes a T0 task with the same quality and fewer tokens is useful
+    evidence for keeping T0 lightweight.
+diff --git a/plugins/dev-pipeline/benchmarks/compare_runs.py b/plugins/assay/benchmarks/compare_runs.py
+similarity index 98%
+rename from plugins/dev-pipeline/benchmarks/compare_runs.py
+rename to plugins/assay/benchmarks/compare_runs.py
+index 6bfb00a..f4a1975 100644
+--- a/plugins/dev-pipeline/benchmarks/compare_runs.py
++++ b/plugins/assay/benchmarks/compare_runs.py
+@@ -1,5 +1,5 @@
+ #!/usr/bin/env python3
+-"""Analyze independently recorded dev-pipeline and baseline runs.
++"""Analyze independently recorded assay and baseline runs.
+ 
+ Input JSONL rows represent COMPLETED real runs. This instrument measures outcomes;
+ it does not run agents, invent token use, or infer success from review counts.
+diff --git a/plugins/dev-pipeline/engineering.py b/plugins/assay/engineering.py
+similarity index 96%
+rename from plugins/dev-pipeline/engineering.py
+rename to plugins/assay/engineering.py
+index e63f5c3..4531ae7 100644
+--- a/plugins/dev-pipeline/engineering.py
++++ b/plugins/assay/engineering.py
+@@ -106,7 +106,7 @@ MARKERS = {
+ }
+ SHA = re.compile(r"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")
+ SAFE_PATH = re.compile(r"^/[^\x00-\x1f\x7f]*$")
+-EVIDENCE_SCHEMA = "dev-pipeline-engineering.v1"
++EVIDENCE_SCHEMA = "assay-engineering.v1"
+ 
+ def dump(obj):
+     return json.dumps(obj, ensure_ascii=False)
+@@ -292,12 +292,12 @@ class Engineering:
+                     aliases = ("ast-grep",)
+                 lookup = " || ".join("command -v " + shlex.quote(a) for a in aliases)
+                 lines.append("if p=$(" + lookup + "); then printf '%s\\t%s\\n' " + cid + ' "$p"; fi')
+-            raw = self.dispatch("; ".join(lines) + "; printf '%s\\n' __DEV_PIPELINE_INVENTORY_END__", root, kw)
++            raw = self.dispatch("; ".join(lines) + "; printf '%s\\n' __ASSAY_INVENTORY_END__", root, kw)
+             if classify(raw) != "PASS":
+                 return error("Inventory probe failed; no absence inferred")
+             present = {}
+             output = raw.get("output", "").splitlines()
+-            if not output or output[-1] != "__DEV_PIPELINE_INVENTORY_END__":
++            if not output or output[-1] != "__ASSAY_INVENTORY_END__":
+                 return error("Incomplete inventory")
+             for line in output[:-1]:
+                 cid, sep, path = line.partition("\t")
+@@ -526,7 +526,7 @@ def register_engineering(ctx):
+     root = {"type": "string", "description": "Canonical absolute POSIX repository root in the active terminal backend"}
+     sid = {"type": "string", "enum": list(CATALOG)}
+     def reg(name, desc, props, required, handler):
+-        ctx.register_tool(name=name, toolset="dev-pipeline", description=desc,
++        ctx.register_tool(name=name, toolset="assay", description=desc,
+                           schema={"name": name, "description": desc, "parameters": {
+                               "type": "object", "properties": props, "required": required, "additionalProperties": False}},
+                           handler=handler)
+@@ -536,20 +536,20 @@ def register_engineering(ctx):
+                 return dump(error("Expected object"))
+             return dump(fn(args, **kw))
+         return handle
+-    reg("dev_pipeline_engineering_plan", "Suggest fixed checks; not execution",
++    reg("assay_engineering_plan", "Suggest fixed checks; not execution",
+         {"language": {"type": "string", "enum": list(PROFILES)}, "network": {"type": "boolean"}}, ["language"], plan)
+-    reg("dev_pipeline_discover", "Discover tools in active terminal; bounded version probes require allow_project_checks",
++    reg("assay_discover", "Discover tools in active terminal; bounded version probes require allow_project_checks",
+         {"root": root, "ids": {"type": "array", "items": sid}, "versions": {"type": "boolean"}}, ["root"], wrap(service.discover))
+-    reg("dev_pipeline_doctor", "Diagnose prerequisites, configured backend and opt-in auth probes",
++    reg("assay_doctor", "Diagnose prerequisites, configured backend and opt-in auth probes",
+         {"root": root, "auth": {"type": "string", "enum": list(AUTH)}}, ["root"], wrap(service.doctor))
+-    reg("dev_pipeline_setup", "Install absent allowlisted capability using fixed recipe, then verify version",
++    reg("assay_setup", "Install absent allowlisted capability using fixed recipe, then verify version",
+         {"root": root, "id": sid}, ["root", "id"], wrap(service.setup))
+-    reg("dev_pipeline_lsp", "Observe native Hermes LSP readiness or install approved server",
++    reg("assay_lsp", "Observe native Hermes LSP readiness or install approved server",
+         {"root": root, "action": {"type": "string", "enum": ["status", "install"]}, "id": {"type": "string", "enum": list(LSP_IDS)}}, ["root"], wrap(service.lsp))
+-    reg("dev_pipeline_engineering_run", "Execute one fixed check and store commit-bound evidence",
++    reg("assay_engineering_run", "Execute one fixed check and store commit-bound evidence",
+         {"root": root, "check": {"type": "string", "enum": list(CHECKS)}}, ["root", "check"], wrap(service.run))
+-    reg("dev_pipeline_gate", "Fail closed on missing, failed or stale mandatory engineering evidence",
++    reg("assay_gate", "Fail closed on missing, failed or stale mandatory engineering evidence",
+         {"root": root}, ["root"], wrap(service.gate))
+-    reg("dev_pipeline_ast_search", "Read-only ast-grep structural search; ast-grep may load project sgconfig.yml custom parsers",
++    reg("assay_ast_search", "Read-only ast-grep structural search; ast-grep may load project sgconfig.yml custom parsers",
+         {"root": root, "language": {"type": "string", "enum": ["python", "javascript", "typescript", "tsx", "go", "rust"]},
+          "pattern": {"type": "string"}}, ["root", "language", "pattern"], wrap(service.ast))
+diff --git a/plugins/assay/plugin.yaml b/plugins/assay/plugin.yaml
+new file mode 100755
+index 0000000..02f22b2
+--- /dev/null
++++ b/plugins/assay/plugin.yaml
+@@ -0,0 +1,39 @@
++name: assay
++version: 0.8.0
++description: "Assay: a six-stage development pipeline (orchestrator, grill, spec, test-evals, build, review-commit) planned by S0-S3 complexity and reviewed by R0-R3 risk (T0-T3 compatibility), a briefs skill (stamped briefs, case tables), a review-lessons library, a debug skill (bug-shaped work: reproduce, failing test, minimal fix, tiered review), a repo-context skill (deterministic repo inventory to a maintained context doc, reuse-first for existing convention docs), a setup-lanes skill (interview plus a deterministic lanes.py setup subcommand: coder lanes and reviewer seats into validated override files, machine and untrusted-project scopes), and a pre_tool_call create-gate hook that blocks new software-development skills unless a single-use allow flag is consumed. Stages run unattended and stop only at important forks. Registers a short system-prompt hint routing plain build/review asks to the orchestrator when the host API exists. Includes terminal-backed engineering capability discovery, setup, evidence and gates. See CHANGELOG.md."
++author: moonlight-lupin
++license: MIT
++tags: [assay, skills, guardrail, policy-hook]
++provides_hooks:
++  - pre_tool_call
++
++provides_tools:
++  - assay_engineering_plan
++  - assay_discover
++  - assay_doctor
++  - assay_setup
++  - assay_lsp
++  - assay_engineering_run
++  - assay_gate
++  - assay_ast_search
++config_schema:
++  install_allowlist:
++    type: list
++    default: []
++    description: Operator-approved capability IDs permitted to install using fixed recipes.
++  allow_project_checks:
++    type: bool
++    default: false
++    description: Allow fixed checks that can execute repository code in the configured terminal.
++  allow_network_checks:
++    type: bool
++    default: false
++    description: Allow scanner requests that can contact external registries or services.
++  allow_auth_probes:
++    type: bool
++    default: false
++    description: Allow CLI authentication status probes.
++  required_checks:
++    type: list
++    default: []
++    description: Additional mandatory engineering check IDs; diff hygiene is always required.
+diff --git a/plugins/dev-pipeline/skills/briefs/SKILL.md b/plugins/assay/skills/briefs/SKILL.md
+similarity index 88%
+rename from plugins/dev-pipeline/skills/briefs/SKILL.md
+rename to plugins/assay/skills/briefs/SKILL.md
+index d59deb7..5cb4dd9 100644
+--- a/plugins/dev-pipeline/skills/briefs/SKILL.md
++++ b/plugins/assay/skills/briefs/SKILL.md
+@@ -1,13 +1,13 @@
+ ---
+ name: briefs
+-description: "Use when writing any brief another agent will act on in the dev-pipeline — a builder or fix brief, an R1 review brief, a confirm-round brief, a gate brief — or a case table (spec sheet) for a rule with state: corrections, retries, idempotence, rolling windows, caches, sync, permission matrices. Fills SHAs, diff paths, line counts, test results and the round line from commands (stamp_brief.py), never from memory. Triggers: 'write the brief', 'brief the builder', 'review brief', 'fix brief', 'gate brief', 'spec sheet', 'case table', 'decision table'."
++description: "Use when writing any brief another agent will act on in the assay — a builder or fix brief, an R1 review brief, a confirm-round brief, a gate brief — or a case table (spec sheet) for a rule with state: corrections, retries, idempotence, rolling windows, caches, sync, permission matrices. Fills SHAs, diff paths, line counts, test results and the round line from commands (stamp_brief.py), never from memory. Triggers: 'write the brief', 'brief the builder', 'review brief', 'fix brief', 'gate brief', 'spec sheet', 'case table', 'decision table'."
+ metadata:
+   version: 1.0.0
+   author: moonlight-lupin
+   license: MIT
+   platforms: [linux, macos, windows]
+   hermes:
+-    tags: [briefs, spec-sheet, case-table, decision-table, fix-brief, review-brief, gate-brief, dev-pipeline]
++    tags: [briefs, spec-sheet, case-table, decision-table, fix-brief, review-brief, gate-brief, assay]
+     related_skills: [spec, test-evals, build, review-commit, orchestrator]
+ ---
+ 
+diff --git a/plugins/dev-pipeline/skills/briefs/references/case-tables.md b/plugins/assay/skills/briefs/references/case-tables.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/briefs/references/case-tables.md
+rename to plugins/assay/skills/briefs/references/case-tables.md
+diff --git a/plugins/dev-pipeline/skills/briefs/references/feature-build-brief.md b/plugins/assay/skills/briefs/references/feature-build-brief.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/briefs/references/feature-build-brief.md
+rename to plugins/assay/skills/briefs/references/feature-build-brief.md
+diff --git a/plugins/dev-pipeline/skills/briefs/references/fix-brief-template.md b/plugins/assay/skills/briefs/references/fix-brief-template.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/briefs/references/fix-brief-template.md
+rename to plugins/assay/skills/briefs/references/fix-brief-template.md
+diff --git a/plugins/dev-pipeline/skills/briefs/references/review-briefs.md b/plugins/assay/skills/briefs/references/review-briefs.md
+similarity index 98%
+rename from plugins/dev-pipeline/skills/briefs/references/review-briefs.md
+rename to plugins/assay/skills/briefs/references/review-briefs.md
+index fcb097f..2b5dbb0 100644
+--- a/plugins/dev-pipeline/skills/briefs/references/review-briefs.md
++++ b/plugins/assay/skills/briefs/references/review-briefs.md
+@@ -7,7 +7,7 @@ leave the `{{…}}` parts for `scripts/stamp_brief.py`. Rules behind them:
+ ## Severity block (stamped into every review brief as {{SEVERITY_BLOCK}})
+ 
+ ```
+-SEVERITY (dev-pipeline — use exactly these labels):
++SEVERITY (assay — use exactly these labels):
+ - BLOCKING: wrong result, data loss, security hole, crash on a real path.
+ - MAJOR: real bug on a reachable path, or a spec requirement missing.
+ - MINOR: real but low-impact or edge-only. Does not block ship.
+diff --git a/plugins/dev-pipeline/skills/briefs/scripts/stamp_brief.py b/plugins/assay/skills/briefs/scripts/stamp_brief.py
+similarity index 98%
+rename from plugins/dev-pipeline/skills/briefs/scripts/stamp_brief.py
+rename to plugins/assay/skills/briefs/scripts/stamp_brief.py
+index 9688194..e81064d 100644
+--- a/plugins/dev-pipeline/skills/briefs/scripts/stamp_brief.py
++++ b/plugins/assay/skills/briefs/scripts/stamp_brief.py
+@@ -62,7 +62,7 @@ def fenced_block_after(path, heading):
+ 
+ 
+ def load_budget_module():
+-    spec = importlib.util.spec_from_file_location("dev_pipeline_review_budget_stamp", BUDGET_SCRIPT)
++    spec = importlib.util.spec_from_file_location("assay_review_budget_stamp", BUDGET_SCRIPT)
+     mod = importlib.util.module_from_spec(spec)
+     spec.loader.exec_module(mod)
+     return mod
+diff --git a/plugins/dev-pipeline/skills/build/SKILL.md b/plugins/assay/skills/build/SKILL.md
+similarity index 91%
+rename from plugins/dev-pipeline/skills/build/SKILL.md
+rename to plugins/assay/skills/build/SKILL.md
+index de56fe7..a4cb509 100755
+--- a/plugins/dev-pipeline/skills/build/SKILL.md
++++ b/plugins/assay/skills/build/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: build
+-description: "Use when executing an implementation plan with subagents — a fresh implementer per task making the plan's RED tests pass, risk-tiered per-task review, durable progress ledger, converge loop, per-task independent verification; or any implementer dispatch on a ticket. The build stage of the dev-pipeline. Unattended: continuous execution between tasks, stops only at important forks (implementation rules: build-doctrine.md)."
++description: "Use when executing an implementation plan with subagents — a fresh implementer per task making the plan's RED tests pass, risk-tiered per-task review, durable progress ledger, converge loop, per-task independent verification; or any implementer dispatch on a ticket. The build stage of the assay. Unattended: continuous execution between tasks, stops only at important forks (implementation rules: build-doctrine.md)."
+ metadata:
+   version: 2.3.0
+   author: moonlight-lupin
+@@ -44,7 +44,7 @@ Before starting a ticket, fetch its reference (`.hermes/tickets/<feature-slug>/`
+ 
+ ## Engineering evidence
+ 
+-Follow `../orchestrator/references/engineering-evidence.md` for deterministic checks. Discover capabilities with `dev_pipeline_discover` and diagnose with `dev_pipeline_doctor`. Use the existing lane resolver; install only approved capabilities via `dev_pipeline_setup`. Execute selected checks with `dev_pipeline_engineering_run`, retain evidence, and run `dev_pipeline_gate` on the final clean commit before push/tag/deploy. NOT_SHIP blocks this workflow. Missing tools are not passes. Existing risk-tier gates and acceptance tests still apply.
++Follow `../orchestrator/references/engineering-evidence.md` for deterministic checks. Discover capabilities with `assay_discover` and diagnose with `assay_doctor`. Use the existing lane resolver; install only approved capabilities via `assay_setup`. Execute selected checks with `assay_engineering_run`, retain evidence, and run `assay_gate` on the final clean commit before push/tag/deploy. NOT_SHIP blocks this workflow. Missing tools are not passes. Existing risk-tier gates and acceptance tests still apply.
+ 
+ ## The Process
+ 
+diff --git a/plugins/dev-pipeline/skills/build/references/build-doctrine.md b/plugins/assay/skills/build/references/build-doctrine.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/build/references/build-doctrine.md
+rename to plugins/assay/skills/build/references/build-doctrine.md
+diff --git a/plugins/dev-pipeline/skills/build/references/context-discipline.md b/plugins/assay/skills/build/references/context-discipline.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/build/references/context-discipline.md
+rename to plugins/assay/skills/build/references/context-discipline.md
+diff --git a/plugins/dev-pipeline/skills/build/references/converge-loop.md b/plugins/assay/skills/build/references/converge-loop.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/build/references/converge-loop.md
+rename to plugins/assay/skills/build/references/converge-loop.md
+diff --git a/plugins/dev-pipeline/skills/build/references/cross-project-quality-patterns.md b/plugins/assay/skills/build/references/cross-project-quality-patterns.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/build/references/cross-project-quality-patterns.md
+rename to plugins/assay/skills/build/references/cross-project-quality-patterns.md
+diff --git a/plugins/dev-pipeline/skills/build/references/gates-taxonomy.md b/plugins/assay/skills/build/references/gates-taxonomy.md
+similarity index 97%
+rename from plugins/dev-pipeline/skills/build/references/gates-taxonomy.md
+rename to plugins/assay/skills/build/references/gates-taxonomy.md
+index 72e011e..037c5c4 100755
+--- a/plugins/dev-pipeline/skills/build/references/gates-taxonomy.md
++++ b/plugins/assay/skills/build/references/gates-taxonomy.md
+@@ -23,7 +23,7 @@ Adapted from the GSD (Get Shit Done) project's gates reference — MIT © 2025 L
+ 
+ **Purpose:** Evaluates output quality and routes to revision if insufficient.
+ 
+-**Behavior:** Loops back to the producer with specific feedback. Bounded by an iteration cap — for dev-pipeline review loops the cap is the tier budget in `review-commit/references/confirm-round-protocol.md`.
++**Behavior:** Loops back to the producer with specific feedback. Bounded by an iteration cap — for assay review loops the cap is the tier budget in `review-commit/references/confirm-round-protocol.md`.
+ 
+ **Recovery:** Producer addresses feedback; checker re-evaluates. The loop escalates early if issue count does not decrease between consecutive iterations (stall detection). After max iterations, escalates to the user unconditionally — never loop forever.
+ 
+diff --git a/plugins/dev-pipeline/skills/build/references/implementation-hygiene.md b/plugins/assay/skills/build/references/implementation-hygiene.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/build/references/implementation-hygiene.md
+rename to plugins/assay/skills/build/references/implementation-hygiene.md
+diff --git a/plugins/dev-pipeline/skills/build/references/ledger-orchestration-adaptation.md b/plugins/assay/skills/build/references/ledger-orchestration-adaptation.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/build/references/ledger-orchestration-adaptation.md
+rename to plugins/assay/skills/build/references/ledger-orchestration-adaptation.md
+diff --git a/plugins/dev-pipeline/skills/build/references/model-benchmarks.md b/plugins/assay/skills/build/references/model-benchmarks.md
+similarity index 73%
+rename from plugins/dev-pipeline/skills/build/references/model-benchmarks.md
+rename to plugins/assay/skills/build/references/model-benchmarks.md
+index ab1b1a1..7225494 100755
+--- a/plugins/dev-pipeline/skills/build/references/model-benchmarks.md
++++ b/plugins/assay/skills/build/references/model-benchmarks.md
+@@ -4,4 +4,4 @@
+ > table now lives as the single copy in the `model-routing` skill:
+ > `~/.hermes/skills/autonomous-ai-agents/model-routing/references/subagent-model-benchmarks.md`.
+ > Model pins belong in `model-routing`, not in stage skills. The pre-transfer
+-> copy of this file is archived under `skills/.curator_backups/dev-pipeline-consolidation-2026-10-19/plugin-build-references/`.
++> copy of this file is archived under `skills/.curator_backups/assay-consolidation-2026-10-19/plugin-build-references/`.
+diff --git a/plugins/dev-pipeline/skills/build/references/per-task-workflow.md b/plugins/assay/skills/build/references/per-task-workflow.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/build/references/per-task-workflow.md
+rename to plugins/assay/skills/build/references/per-task-workflow.md
+diff --git a/plugins/dev-pipeline/skills/build/references/simplify-code.md b/plugins/assay/skills/build/references/simplify-code.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/build/references/simplify-code.md
+rename to plugins/assay/skills/build/references/simplify-code.md
+diff --git a/plugins/dev-pipeline/skills/build/references/spike.md b/plugins/assay/skills/build/references/spike.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/build/references/spike.md
+rename to plugins/assay/skills/build/references/spike.md
+diff --git a/plugins/dev-pipeline/skills/debug/SKILL.md b/plugins/assay/skills/debug/SKILL.md
+similarity index 97%
+rename from plugins/dev-pipeline/skills/debug/SKILL.md
+rename to plugins/assay/skills/debug/SKILL.md
+index 8df1ad7..05eab09 100644
+--- a/plugins/dev-pipeline/skills/debug/SKILL.md
++++ b/plugins/assay/skills/debug/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: debug
+-description: "Use when the user says 'fix this bug', 'this is broken', 'debug X', or hands you a failing test, stack trace, or crash with no feature ask. Process in order: reproduce; write a failing test at the highest public seam (or name why not); minimal fix; run the named test and the full acceptance suite; then enter review-commit at the risk-derived tier. The dev-pipeline bug-fix route. Unattended: proceed without asking; stops only at important forks."
++description: "Use when the user says 'fix this bug', 'this is broken', 'debug X', or hands you a failing test, stack trace, or crash with no feature ask. Process in order: reproduce; write a failing test at the highest public seam (or name why not); minimal fix; run the named test and the full acceptance suite; then enter review-commit at the risk-derived tier. The assay bug-fix route. Unattended: proceed without asking; stops only at important forks."
+ metadata:
+   version: 1.0.0
+   author: moonlight-lupin
+diff --git a/plugins/dev-pipeline/skills/grill/SKILL.md b/plugins/assay/skills/grill/SKILL.md
+similarity index 99%
+rename from plugins/dev-pipeline/skills/grill/SKILL.md
+rename to plugins/assay/skills/grill/SKILL.md
+index e0dbb9d..de244fc 100755
+--- a/plugins/dev-pipeline/skills/grill/SKILL.md
++++ b/plugins/assay/skills/grill/SKILL.md
+@@ -145,7 +145,7 @@ Do not act on the plan until the user confirms you have reached a shared underst
+ 
+ ## Where it fits
+ 
+-Grill is the **pre-spec hardening step** of the dev-pipeline pipeline. It comes before `spec`:
++Grill is the **pre-spec hardening step** of the assay pipeline. It comes before `spec`:
+ 
+ - Plan fuzzy → grill here first.
+ - Plan already clear → skip straight to the `spec` stage — `spec` synthesizes what's already known, it doesn't interview.
+diff --git a/plugins/dev-pipeline/skills/orchestrator/SKILL.md b/plugins/assay/skills/orchestrator/SKILL.md
+similarity index 89%
+rename from plugins/dev-pipeline/skills/orchestrator/SKILL.md
+rename to plugins/assay/skills/orchestrator/SKILL.md
+index f8f8868..edf5c6b 100755
+--- a/plugins/dev-pipeline/skills/orchestrator/SKILL.md
++++ b/plugins/assay/skills/orchestrator/SKILL.md
+@@ -1,13 +1,13 @@
+ ---
+ name: orchestrator
+-description: "Use when the user asks how to approach building a feature or says 'build X', 'implement X', 'add feature X' without naming a phase ('SDD it', 'spec-driven development', 'run the dev pipeline', 'what phase comes next') — the dev-pipeline stage router: complexity S0-S3 and risk R0-R3 first, then grill → spec (+clarify, plan, tickets) → test-evals → build → review-commit (two-axis pass, budgeted confirm rounds, commit/deploy gate). Owns risk-based review routing, complexity-aware planning, the model lanes, and the unattended execution / important-fork rule."
++description: "Use when the user asks how to approach building a feature or says 'build X', 'implement X', 'add feature X' without naming a phase ('SDD it', 'spec-driven development', 'run the assay', 'what phase comes next') — the assay stage router: complexity S0-S3 and risk R0-R3 first, then grill → spec (+clarify, plan, tickets) → test-evals → build → review-commit (two-axis pass, budgeted confirm rounds, commit/deploy gate). Owns risk-based review routing, complexity-aware planning, the model lanes, and the unattended execution / important-fork rule."
+ metadata:
+   version: 2.3.0
+   author: moonlight-lupin
+   license: MIT
+   platforms: [linux, macos, windows]
+   hermes:
+-    tags: [sdd, spec-driven-development, orchestrator, dev-pipeline, routing, stages, workflow, size-tiers, lanes, kanban, converge]
++    tags: [sdd, spec-driven-development, orchestrator, assay, routing, stages, workflow, size-tiers, lanes, kanban, converge]
+     related_skills: [grill, spec, test-evals, build, review-commit, review-lessons, kanban-orchestrator, model-routing, improve-codebase-architecture, doubt-driven-development, cursor-cli, codex, claude-code]
+ ---
+ 
+@@ -66,7 +66,7 @@ acceptance suite; exhausted rounds with open blockers are NOT SHIP.
+ 
+ ## Engineering evidence
+ 
+-Follow `references/engineering-evidence.md` for deterministic checks. Discover capabilities with `dev_pipeline_discover` and diagnose with `dev_pipeline_doctor`. Use the existing lane resolver; install only approved capabilities via `dev_pipeline_setup`. Execute selected checks with `dev_pipeline_engineering_run`, retain evidence, and run `dev_pipeline_gate` on the final clean commit before push/tag/deploy. NOT_SHIP blocks this workflow. Missing tools are not passes. Existing risk-tier gates and acceptance tests still apply.
++Follow `references/engineering-evidence.md` for deterministic checks. Discover capabilities with `assay_discover` and diagnose with `assay_doctor`. Use the existing lane resolver; install only approved capabilities via `assay_setup`. Execute selected checks with `assay_engineering_run`, retain evidence, and run `assay_gate` on the final clean commit before push/tag/deploy. NOT_SHIP blocks this workflow. Missing tools are not passes. Existing risk-tier gates and acceptance tests still apply.
+ 
+ ## The stages
+ 
+diff --git a/plugins/dev-pipeline/skills/orchestrator/config/examples/hermes-claude-code.toml b/plugins/assay/skills/orchestrator/config/examples/hermes-claude-code.toml
+similarity index 93%
+rename from plugins/dev-pipeline/skills/orchestrator/config/examples/hermes-claude-code.toml
+rename to plugins/assay/skills/orchestrator/config/examples/hermes-claude-code.toml
+index c5937f1..b55793d 100644
+--- a/plugins/dev-pipeline/skills/orchestrator/config/examples/hermes-claude-code.toml
++++ b/plugins/assay/skills/orchestrator/config/examples/hermes-claude-code.toml
+@@ -1,13 +1,13 @@
+ # Example machine config: Hermes as the controller, with Claude Code as the sole
+ # coding arm on env-routed providers.
+ # Example configuration for a Claude-Code-only machine.
+-# To use it, copy it to ~/.hermes/dev-pipeline/lanes.toml and edit it there.
++# To use it, copy it to ~/.hermes/assay/lanes.toml and edit it there.
+ # It holds env var NAMES only. Keys stay in the environment (~/.hermes/.env).
+ #
+ # Lanes whose key is unset are skipped. The OpenCode Go and DeepSeek rungs
+ # stay dormant until their accounts exist (doc section 8).
+ 
+-schema = "dev-pipeline-lanes.v1"
++schema = "assay-lanes.v1"
+ 
+ [harness]
+ controller = "hermes"     # dispatches rounds, verifies, runs the Opus review, commits (doc 2.1)
+@@ -16,7 +16,7 @@ coding = "claude-code"    # architect, test-writer and coder are blind `claude -
+ [claude_code]
+ version_pin = "2.1.300"   # trial pin (doc 9.6). Dispatches set DISABLE_AUTOUPDATER=1
+ blinding = "config-dir"   # a CLAUDE_CONFIG_DIR per role (doc 3). The Opus lane overrides this below
+-role_root = "~/.hermes/dev-pipeline/roles"
++role_root = "~/.hermes/assay/roles"
+ 
+ [providers.ollama-cloud]
+ kind = "anthropic-compatible"
+@@ -114,4 +114,4 @@ gate = 3                  # codex + opus + cursor or muse (the three-reviewer ga
+ 
+ [pin]
+ plugin_version = "0.4.3"
+-# master_path = "~/.hermes/plugins/dev-pipeline"   # set it on the Claude Code copy, so it checks against the Hermes master
++# master_path = "~/.hermes/plugins/assay"   # set it on the Claude Code copy, so it checks against the Hermes master
+diff --git a/plugins/dev-pipeline/skills/orchestrator/config/lanes.default.toml b/plugins/assay/skills/orchestrator/config/lanes.default.toml
+similarity index 95%
+rename from plugins/dev-pipeline/skills/orchestrator/config/lanes.default.toml
+rename to plugins/assay/skills/orchestrator/config/lanes.default.toml
+index 0206066..22758e2 100644
+--- a/plugins/dev-pipeline/skills/orchestrator/config/lanes.default.toml
++++ b/plugins/assay/skills/orchestrator/config/lanes.default.toml
+@@ -1,17 +1,17 @@
+-# dev-pipeline lanes: plugin defaults (schema dev-pipeline-lanes.v1)
++# assay lanes: plugin defaults (schema assay-lanes.v1)
+ #
+ # Every model name and CLI invocation the pipeline uses lives in config, never in a skill.
+ # This file ships with the plugin and works on a machine that has only Claude Code.
+-# Don't edit it. Override it per machine in ~/.hermes/dev-pipeline/lanes.toml, or
+-# ~/.config/dev-pipeline/lanes.toml, or $DEV_PIPELINE_LANES.
+-# Override it per project in <repo>/.dev-pipeline/lanes.toml.
++# Don't edit it. Override it per machine in ~/.hermes/assay/lanes.toml, or
++# ~/.config/assay/lanes.toml, or $DEV_ASSAY_LANES.
++# Override it per project in <repo>/.assay/lanes.toml.
+ # Overrides merge table by table. A list replaces the whole list.
+ #
+ # A lane that names a CLI the machine lacks, or a provider whose key is unset,
+ # is skipped at resolve time, so this file can list every lane you might use.
+ # Check a machine with:  python3 skills/orchestrator/scripts/lanes.py doctor
+ 
+-schema = "dev-pipeline-lanes.v1"
++schema = "assay-lanes.v1"
+ 
+ [harness]
+ # Who runs the orchestrator and verifies, reviews and commits.
+@@ -38,7 +38,7 @@ version_pin = ""          # e.g. "2.1.300". When set, `doctor` checks it and dis
+ #                 Claude login.
+ # Both modes pass --no-session-persistence.
+ blinding = "no-memory"
+-role_root = "~/.config/dev-pipeline/roles"
++role_root = "~/.config/assay/roles"
+ max_turns = 80
+ permission_mode = "acceptEdits"
+ allowed_tools = ["Bash", "Read", "Edit", "Write", "Glob", "Grep"]
+diff --git a/plugins/dev-pipeline/skills/orchestrator/references/claude-code-harness.md b/plugins/assay/skills/orchestrator/references/claude-code-harness.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/orchestrator/references/claude-code-harness.md
+rename to plugins/assay/skills/orchestrator/references/claude-code-harness.md
+diff --git a/plugins/dev-pipeline/skills/orchestrator/references/coding-principles.md b/plugins/assay/skills/orchestrator/references/coding-principles.md
+similarity index 99%
+rename from plugins/dev-pipeline/skills/orchestrator/references/coding-principles.md
+rename to plugins/assay/skills/orchestrator/references/coding-principles.md
+index 0acee39..dcaf8e2 100755
+--- a/plugins/dev-pipeline/skills/orchestrator/references/coding-principles.md
++++ b/plugins/assay/skills/orchestrator/references/coding-principles.md
+@@ -110,7 +110,7 @@ Reviews apply this through the severity rule in
+ block directly under this heading: the script reads the first fence here.
+ 
+ ```
+-CODING PRINCIPLES (dev-pipeline):
++CODING PRINCIPLES (assay):
+ - Assumptions: list every assumption you made in your report. If the task has
+   more than one reading, or something is unclear, STOP and report
+   NEEDS_CONTEXT — never pick a reading silently.
+diff --git a/plugins/dev-pipeline/skills/orchestrator/references/engineering-evidence.md b/plugins/assay/skills/orchestrator/references/engineering-evidence.md
+similarity index 94%
+rename from plugins/dev-pipeline/skills/orchestrator/references/engineering-evidence.md
+rename to plugins/assay/skills/orchestrator/references/engineering-evidence.md
+index 7a64180..670bb59 100644
+--- a/plugins/dev-pipeline/skills/orchestrator/references/engineering-evidence.md
++++ b/plugins/assay/skills/orchestrator/references/engineering-evidence.md
+@@ -6,7 +6,7 @@ subprocesses, overrides terminal or changes backend policy.
+ 
+ ## Operator setup (outside the agent)
+ 
+-Configure settings under plugins.entries.dev-pipeline.settings:
++Configure settings under plugins.entries.assay.settings:
+ 
+ - install_allowlist: approved IDs from discovery, default [].
+ - allow_project_checks: true only in trusted/approved isolated environments.
+@@ -22,7 +22,7 @@ verified by a subsequent version probe; no automatic credential setup.
+ 
+ Bubblewrap on Linux: operator installs bwrap and prlimit, runs
+ hermes plugins install bubblewrap --enable (or allowlist bubblewrap_plugin
+-and use dev_pipeline_setup where the active terminal can reach the intended
++and use assay_setup where the active terminal can reach the intended
+ Hermes profile), sets terminal.backend
+ to bubblewrap, terminal.degraded_mode to fail and selects an appropriate
+ workspace/network profile. Run hermes doctor on the host. A config read or
+@@ -43,7 +43,7 @@ to local execution. Git worktrees are not security sandboxes.
+    allow_project_checks is enabled; if the script is hidden, run the existing
+    resolver in the coding environment. Lane detect labels prerequisite
+    readiness separately from authentication.
+-   A repository-provided .dev-pipeline/lanes.toml is untrusted: it cannot
++   A repository-provided .assay/lanes.toml is untrusted: it cannot
+    define lanes or providers, change lane routing (via, provider, blinding)
+    or executable commands, or alter review/approval policy; its only surface
+    is per-lane model and effort labels on lanes already defined by
+@@ -67,7 +67,7 @@ to local execution. Git worktrees are not security sandboxes.
+    mandatory diff check covers the HEAD commit and uncommitted changes only;
+    multi-commit branches need repository CI or an explicit range check.
+ 5. Before push, tag, release or live deploy, require ENGINEERING_PASS from
+-   dev_pipeline_gate on that exact clean commit. Missing, failed or stale
++   assay_gate on that exact clean commit. Missing, failed or stale
+    mandatory records are NOT_SHIP. Then apply all existing acceptance, review,
+    deployment and CI gates. This is a workflow gate, not an interception of
+    arbitrary terminal commands or a tamper-proof security boundary.
+diff --git a/plugins/dev-pipeline/skills/orchestrator/references/flow-map.md b/plugins/assay/skills/orchestrator/references/flow-map.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/orchestrator/references/flow-map.md
+rename to plugins/assay/skills/orchestrator/references/flow-map.md
+diff --git a/plugins/dev-pipeline/skills/orchestrator/references/goal-binding.md b/plugins/assay/skills/orchestrator/references/goal-binding.md
+similarity index 98%
+rename from plugins/dev-pipeline/skills/orchestrator/references/goal-binding.md
+rename to plugins/assay/skills/orchestrator/references/goal-binding.md
+index e735549..4123298 100644
+--- a/plugins/dev-pipeline/skills/orchestrator/references/goal-binding.md
++++ b/plugins/assay/skills/orchestrator/references/goal-binding.md
+@@ -16,7 +16,7 @@ from `base(S) + 2 per suspected root cause`, minimum 8. Then set the goal with i
+ contract lines:
+ 
+ ```
+-/goal <objective headline> — plan at .hermes/plans/<id>.md; route via skill dev-pipeline:orchestrator
++/goal <objective headline> — plan at .hermes/plans/<id>.md; route via skill assay:orchestrator
+   outcome: plan executed; ledger complete; review gate SHIP; branch pushed with
+   draft PR; CI on the pushed head watched to completion, every failure fixed in the
+   loop or named per ci-loop-and-pr-hygiene.md
+@@ -29,7 +29,7 @@ contract lines:
+ Bug-route variant (S0/S1 no-plan — same fields, no plan path):
+ 
+ ```
+-/goal <fix objective> — route via skill dev-pipeline:debug; no plan (bug-shaped)
++/goal <fix objective> — route via skill assay:debug; no plan (bug-shaped)
+   outcome: bug reproduced; failing test at the highest public seam (or the named
+   no-test reason + replacement verification, debug/SKILL.md step 2); minimal fix;
+   named test + full suite green (or the replaced verification executed); review-
+diff --git a/plugins/dev-pipeline/skills/orchestrator/references/lanes.md b/plugins/assay/skills/orchestrator/references/lanes.md
+similarity index 94%
+rename from plugins/dev-pipeline/skills/orchestrator/references/lanes.md
+rename to plugins/assay/skills/orchestrator/references/lanes.md
+index 14edb7b..71a5a62 100755
+--- a/plugins/dev-pipeline/skills/orchestrator/references/lanes.md
++++ b/plugins/assay/skills/orchestrator/references/lanes.md
+@@ -11,12 +11,12 @@ When a pin changes, edit your override TOML only.
+ ## Where the config lives
+ 
+ - Bundled default: `skills/orchestrator/config/lanes.default.toml`
+-  (schema `dev-pipeline-lanes.v1`).
+-- Env override: `$DEV_PIPELINE_LANES` REPLACES the machine files when set.
+-- Otherwise the FIRST existing machine file is used — `~/.hermes/dev-pipeline/
+-  lanes.toml` and `~/.config/dev-pipeline/lanes.toml` are alternatives, not
++  (schema `assay-lanes.v1`).
++- Env override: `$DEV_ASSAY_LANES` REPLACES the machine files when set.
++- Otherwise the FIRST existing machine file is used — `~/.hermes/assay/
++  lanes.toml` and `~/.config/assay/lanes.toml` are alternatives, not
+   layers.
+-- Project: `<repo>/.dev-pipeline/lanes.toml` merges on top (untrusted
++- Project: `<repo>/.assay/lanes.toml` merges on top (untrusted
+   surface: per-lane model and effort labels only — trust rules in
+   `scripts/lanes.py`).
+ - Explicit `--config` files are trusted, apply LAST, and win.
+diff --git a/plugins/dev-pipeline/skills/orchestrator/references/principles-index.md b/plugins/assay/skills/orchestrator/references/principles-index.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/orchestrator/references/principles-index.md
+rename to plugins/assay/skills/orchestrator/references/principles-index.md
+diff --git a/plugins/dev-pipeline/skills/orchestrator/references/risk-routing.md b/plugins/assay/skills/orchestrator/references/risk-routing.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/orchestrator/references/risk-routing.md
+rename to plugins/assay/skills/orchestrator/references/risk-routing.md
+diff --git a/plugins/dev-pipeline/skills/orchestrator/references/size-tiers.md b/plugins/assay/skills/orchestrator/references/size-tiers.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/orchestrator/references/size-tiers.md
+rename to plugins/assay/skills/orchestrator/references/size-tiers.md
+diff --git a/plugins/dev-pipeline/skills/orchestrator/references/unattended.md b/plugins/assay/skills/orchestrator/references/unattended.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/orchestrator/references/unattended.md
+rename to plugins/assay/skills/orchestrator/references/unattended.md
+diff --git a/plugins/dev-pipeline/skills/orchestrator/scripts/lanes.py b/plugins/assay/skills/orchestrator/scripts/lanes.py
+similarity index 98%
+rename from plugins/dev-pipeline/skills/orchestrator/scripts/lanes.py
+rename to plugins/assay/skills/orchestrator/scripts/lanes.py
+index 4e17c4f..fc45b71 100644
+--- a/plugins/dev-pipeline/skills/orchestrator/scripts/lanes.py
++++ b/plugins/assay/skills/orchestrator/scripts/lanes.py
+@@ -1,5 +1,5 @@
+ #!/usr/bin/env python3
+-"""dev-pipeline lanes: which model does which job on THIS machine.
++"""assay lanes: which model does which job on THIS machine.
+ 
+ The single home for lane resolution. Skills name roles (architect,
+ test-writer, coder, reviewer); this script turns them into lanes that exist
+@@ -37,13 +37,13 @@ import time
+ import tomllib
+ from pathlib import Path
+ 
+-SCHEMA = "dev-pipeline-lanes.v1"
++SCHEMA = "assay-lanes.v1"
+ HERE = Path(__file__).resolve()
+ PLUGIN_ROOT = HERE.parents[3]
+ DEFAULT_CONFIG = HERE.parents[1] / "config" / "lanes.default.toml"
+ MACHINE_CANDIDATES = (
+-    "~/.hermes/dev-pipeline/lanes.toml",
+-    "~/.config/dev-pipeline/lanes.toml",
++    "~/.hermes/assay/lanes.toml",
++    "~/.config/assay/lanes.toml",
+ )
+ ROLES = ("architect", "test_writer", "coder")
+ OPTIONAL_ROLES = ("goldfish",)   # spec-review delegates; never block a round
+@@ -96,9 +96,9 @@ def deep_merge(base: dict, over: dict) -> dict:
+ def config_sources(explicit: list[str] | None, repo: str | None) -> list[tuple[Path, bool]]:
+     """Returns (path, trusted) pairs. Only the bundled default, operator env,
+     machine config and explicitly named files are trusted; the repo-local
+-    .dev-pipeline/lanes.toml is untrusted (see strip_untrusted)."""
++    .assay/lanes.toml is untrusted (see strip_untrusted)."""
+     srcs: list[tuple[Path, bool]] = [(defaults_src(), True)]
+-    env = os.environ.get("DEV_PIPELINE_LANES")
++    env = os.environ.get("DEV_ASSAY_LANES")
+     if env:
+         srcs.append((Path(env).expanduser(), True))
+     else:
+@@ -108,7 +108,7 @@ def config_sources(explicit: list[str] | None, repo: str | None) -> list[tuple[P
+                 srcs.append((p, True))
+                 break
+     if repo:
+-        p = Path(repo) / ".dev-pipeline" / "lanes.toml"
++        p = Path(repo) / ".assay" / "lanes.toml"
+         if p.is_file():
+             srcs.append((p, False))
+     for e in explicit or []:
+@@ -116,7 +116,7 @@ def config_sources(explicit: list[str] | None, repo: str | None) -> list[tuple[P
+     return srcs
+ 
+ 
+-# A repository-provided .dev-pipeline/lanes.toml is UNTRUSTED input: any repo
++# A repository-provided .assay/lanes.toml is UNTRUSTED input: any repo
+ # the pipeline runs in could otherwise steer reviewer dispatch. Confirm rounds
+ # 2-4 walked the whole trust boundary: an untrusted source must not define
+ # lanes, providers, or the claude_code harness table, must not change a
+@@ -555,7 +555,7 @@ def build_command(cfg, lane_id, role, prompt_file, cwd, add_dirs=(), redact=True
+     blinding = lane.get("blinding", cc.get("blinding", "no-memory"))
+     spec["blinding"] = blinding
+     if blinding == "config-dir":
+-        root = Path(cc.get("role_root", "~/.config/dev-pipeline/roles")).expanduser()
++        root = Path(cc.get("role_root", "~/.config/assay/roles")).expanduser()
+         env["CLAUDE_CONFIG_DIR"] = str(root / role)
+     else:
+         env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
+@@ -684,7 +684,7 @@ SETUP_EXIT_HELP = (
+ )
+ 
+ _TRUST_EDITABLE_LANE_KEYS = ("model", "effort")
+-MACHINE_TARGET_ENV = "DEV_PIPELINE_LANES"
++MACHINE_TARGET_ENV = "DEV_ASSAY_LANES"
+ 
+ 
+ def _parse_value(raw: str):
+@@ -750,8 +750,8 @@ def _serialize_tree(tree: dict, prefix: str = "") -> str:
+ 
+ def _serialize_override(override: dict) -> str:
+     header = (
+-        "schema = \"dev-pipeline-lanes.v1\"\n\n"
+-        "# dev-pipeline lanes override — written by lanes.py setup.\n"
++        "schema = \"assay-lanes.v1\"\n\n"
++        "# assay lanes override — written by lanes.py setup.\n"
+         "# Merges over the plugin defaults table by table; a list replaces\n"
+         "# the whole list. Do not edit the defaults file the plugin ships.\n\n"
+     )
+@@ -857,7 +857,7 @@ _SETUP_KEY_RE = re.compile(r"^[A-Za-z0-9_\-+@.]+$")
+ 
+ 
+ def _machine_active_path() -> Path:
+-    """The machine override path the LOADER would use next: $DEV_PIPELINE_LANES,
++    """The machine override path the LOADER would use next: $DEV_ASSAY_LANES,
+     else the first candidate that exists, else the first candidate (the write
+     target when no override exists yet). Mirrors config_sources, so setup
+     never silently shadows an active ~/.config override (R2 finding 5)."""
+@@ -874,7 +874,7 @@ def _machine_active_path() -> Path:
+ def _trusted_base(defaults: dict) -> dict:
+     """The trusted config state (defaults + machine/env override) that project
+     scope types against — the same view the loader strips against. A missing
+-    $DEV_PIPELINE_LANES file is a legal first-time setup target (empty base);
++    $DEV_ASSAY_LANES file is a legal first-time setup target (empty base);
+     an EXISTING file that does not parse is refused up front (R3 finding B)."""
+     base = copy.deepcopy(defaults)
+     p = _machine_active_path()
+@@ -1137,7 +1137,7 @@ def _load_current(project: bool, repo: str | None):
+             raise
+         data = tomllib.loads(defaults_src().read_text(encoding="utf-8"))
+         if project and repo:
+-            p = Path(repo) / ".dev-pipeline" / "lanes.toml"
++            p = Path(repo) / ".assay" / "lanes.toml"
+             if p.is_file():
+                 try:
+                     raw = tomllib.loads(p.read_text(encoding="utf-8"))
+@@ -1150,7 +1150,7 @@ def _load_current(project: bool, repo: str | None):
+ 
+ def _setup_roundtrip(project: bool, repo: str | None) -> tuple[dict, dict]:
+     """doctor + resolve-T2 over the CURRENT config state. A machine override
+-    that does not exist YET (first-time $DEV_PIPELINE_LANES target) loads as
++    that does not exist YET (first-time $DEV_ASSAY_LANES target) loads as
+     defaults-only, in memory — the roundtrip still reports real state instead
+     of refusing (gate finding 2)."""
+     cfg, used = _load_current(project, repo)
+@@ -1180,7 +1180,7 @@ def setup_cmd(a) -> int:
+             raise SetupRefused(2, "--project needs --repo <project root>")
+         if not Path(repo).is_dir():
+             raise SetupRefused(2, f"--repo {repo} is not a directory")
+-        target = Path(repo) / ".dev-pipeline" / "lanes.toml"
++        target = Path(repo) / ".assay" / "lanes.toml"
+         # trust-escape guard (R2 finding 7): a repo must not steer a project
+         # write at the machine file (or anywhere outside the repo) via symlinks
+         if target.is_symlink() or target.parent.is_symlink():
+@@ -1321,7 +1321,7 @@ def main(argv=None) -> int:
+     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+     ap.add_argument("--defaults", help="replace the bundled defaults file (top-level; before the subcommand; every subcommand honors it)")
+     ap.add_argument("--config", action="append", help="extra config file (applied last; repeatable)")
+-    ap.add_argument("--repo", help="project root, for <repo>/.dev-pipeline/lanes.toml")
++    ap.add_argument("--repo", help="project root, for <repo>/.assay/lanes.toml")
+     sub = ap.add_subparsers(dest="cmd", required=True)
+ 
+     sub.add_parser("detect")
+diff --git a/plugins/dev-pipeline/skills/repo-context/SKILL.md b/plugins/assay/skills/repo-context/SKILL.md
+similarity index 95%
+rename from plugins/dev-pipeline/skills/repo-context/SKILL.md
+rename to plugins/assay/skills/repo-context/SKILL.md
+index bf90979..f6dd65d 100644
+--- a/plugins/dev-pipeline/skills/repo-context/SKILL.md
++++ b/plugins/assay/skills/repo-context/SKILL.md
+@@ -22,11 +22,11 @@ Deterministic facts come from the engine; judgments come from you.
+ 
+ One script, two modes, both read-only against the target repo:
+ 
+-- Survey: `python3 "$HERMES_HOME/plugins/dev-pipeline/skills/repo-context/scripts/inventory.py" survey <repo> --stamp-date YYYY-MM-DD`
++- Survey: `python3 "$HERMES_HOME/plugins/assay/skills/repo-context/scripts/inventory.py" survey <repo> --stamp-date YYYY-MM-DD`
+   → JSON on stdout: `tree`, `languages`, `frameworks`, `entry_points`, `test_commands`,
+   `standards_sources`, `churn`, `stamp`, `doc_skeleton` (every capped list
+   carries a `<name>_truncated` flag).
+-- Check: `python3 "$HERMES_HOME/plugins/dev-pipeline/skills/repo-context/scripts/inventory.py" check <repo> [--doc PATH]`
++- Check: `python3 "$HERMES_HOME/plugins/assay/skills/repo-context/scripts/inventory.py" check <repo> [--doc PATH]`
+   → verdict: exit 0 `fresh`, 1 `stale`, 2 `bootstrap-needed`, 3 `doc-edited`.
+ 
+ Run these from anywhere — the engine path anchors on `$HERMES_HOME` (the
+@@ -119,6 +119,6 @@ Run inside review-commit's commit-gate step, before the gate closes:
+ 
+ ## References
+ 
+-- `scripts/inventory.py` — the deterministic engine (survey + check; the CLI is the seam; invoke it via `$HERMES_HOME/plugins/dev-pipeline/...`)
++- `scripts/inventory.py` — the deterministic engine (survey + check; the CLI is the seam; invoke it via `$HERMES_HOME/plugins/assay/...`)
+ - `../orchestrator/references/goal-binding.md` — the acceptance contract pattern this doc's stamp mirrors
+ - `../review-commit/references/two-axis-single-pass.md` — the Standards axis that consumes `standards_sources`
+diff --git a/plugins/dev-pipeline/skills/repo-context/scripts/inventory.py b/plugins/assay/skills/repo-context/scripts/inventory.py
+similarity index 99%
+rename from plugins/dev-pipeline/skills/repo-context/scripts/inventory.py
+rename to plugins/assay/skills/repo-context/scripts/inventory.py
+index a9b0597..cf86375 100644
+--- a/plugins/dev-pipeline/skills/repo-context/scripts/inventory.py
++++ b/plugins/assay/skills/repo-context/scripts/inventory.py
+@@ -1,5 +1,5 @@
+ #!/usr/bin/env python3
+-"""dev-pipeline repo-context inventory engine (deterministic; read-only).
++"""assay repo-context inventory engine (deterministic; read-only).
+ 
+ survey <repo> [--stamp-date YYYY-MM-DD]
+     Emit the repo inventory + doc skeleton as JSON on stdout (exit 0).
+@@ -69,7 +69,7 @@ STANDARDS_CANDIDATES = [
+     ".github/CONTRIBUTING.md",
+     "docs/repo-context.md",
+ ]
+-STAMP_MARK = "dev-pipeline repo-context survey stamp:"
++STAMP_MARK = "assay repo-context survey stamp:"
+ CI_TEST_PATTERNS = [
+     r"\bpytest\b",
+     r"\bnpm test\b",
+diff --git a/plugins/dev-pipeline/skills/review-commit/SKILL.md b/plugins/assay/skills/review-commit/SKILL.md
+similarity index 84%
+rename from plugins/dev-pipeline/skills/review-commit/SKILL.md
+rename to plugins/assay/skills/review-commit/SKILL.md
+index 1828c38..eca63ad 100755
+--- a/plugins/dev-pipeline/skills/review-commit/SKILL.md
++++ b/plugins/assay/skills/review-commit/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: review-commit
+-description: "Use when the user says 'review loop N times', 'build then review', 'fix and re-review', 'review loop until clean', 'have cursor build, codex review', or wants the dev-pipeline review stage: a two-axis single pass (Standards + Spec, parallel, never merged) FIRST, then a budgeted confirm-round loop on the fix diffs until no BLOCKING/MAJOR is open, then the commit/deploy gate — three-reviewer gate before live deploy, release hygiene before tagging. Also triggers: 'two-axis review', 'confirm rounds', 'review diff until SHIP', 'N confirm rounds', ship gate. Unattended: after SHIP, commit, push the feature branch and open the draft PR without asking; merge, tag and live deploy are important forks."
++description: "Use when the user says 'review loop N times', 'build then review', 'fix and re-review', 'review loop until clean', 'have cursor build, codex review', or wants the assay review stage: a two-axis single pass (Standards + Spec, parallel, never merged) FIRST, then a budgeted confirm-round loop on the fix diffs until no BLOCKING/MAJOR is open, then the commit/deploy gate — three-reviewer gate before live deploy, release hygiene before tagging. Also triggers: 'two-axis review', 'confirm rounds', 'review diff until SHIP', 'N confirm rounds', ship gate. Unattended: after SHIP, commit, push the feature branch and open the draft PR without asking; merge, tag and live deploy are important forks."
+ metadata:
+   version: 2.4.0
+   author: moonlight-lupin
+@@ -13,7 +13,7 @@ metadata:
+ 
+ # Review-Commit
+ 
+-Stage 5 of the dev-pipeline: everything after the build, through commit and
++Stage 5 of the assay: everything after the build, through commit and
+ deploy. This file and its `references/` hold the PROCESS. Lessons from past
+ loops (SQLite, MCP, REST, sync, mobile, test-quality traps, CLI quirks) live
+ in the separate `review-lessons` skill — load a lesson file only when its
+@@ -31,7 +31,7 @@ case comes up, never at stage start.
+ 
+ ## Engineering evidence
+ 
+-Follow `../orchestrator/references/engineering-evidence.md` for deterministic checks. Discover capabilities with `dev_pipeline_discover` and diagnose with `dev_pipeline_doctor`. Use the existing lane resolver; install only approved capabilities via `dev_pipeline_setup`. Execute selected checks with `dev_pipeline_engineering_run`, retain evidence, and run `dev_pipeline_gate` on the final clean commit before push/tag/deploy. NOT_SHIP blocks this workflow. Missing tools are not passes. Existing risk-tier gates and acceptance tests still apply.
++Follow `../orchestrator/references/engineering-evidence.md` for deterministic checks. Discover capabilities with `assay_discover` and diagnose with `assay_doctor`. Use the existing lane resolver; install only approved capabilities via `assay_setup`. Execute selected checks with `assay_engineering_run`, retain evidence, and run `assay_gate` on the final clean commit before push/tag/deploy. NOT_SHIP blocks this workflow. Missing tools are not passes. Existing risk-tier gates and acceptance tests still apply.
+ 
+ ## The review sequence
+ 
+@@ -99,7 +99,7 @@ Mechanics:
+   lanes SHIP on the net diff, run once after the loop converges
+   (`confirm-round-protocol.md` § Three-reviewer deployment gate). This is the
+   user's standing instruction and applies at every tier.
+-- **Repo context at the gate:** run the repo-context inventory (`python3 "$HERMES_HOME/plugins/dev-pipeline/skills/repo-context/scripts/inventory.py" check <repo>`) before closing the gate. `fresh` → note it in the review record. `stale` → delta-update the doc inside this same reviewed change (re-survey, new survey stamp, refresh the affected fill sections) or record a NAMED skip — allowed only when the change provably touches none of the doc's claims. `doc-edited` or a missing survey stamp → never bless as fresh; report it (`../repo-context/SKILL.md` § Maintenance).
++- **Repo context at the gate:** run the repo-context inventory (`python3 "$HERMES_HOME/plugins/assay/skills/repo-context/scripts/inventory.py" check <repo>`) before closing the gate. `fresh` → note it in the review record. `stale` → delta-update the doc inside this same reviewed change (re-survey, new survey stamp, refresh the affected fill sections) or record a NAMED skip — allowed only when the change provably touches none of the doc's claims. `doc-edited` or a missing survey stamp → never bless as fresh; report it (`../repo-context/SKILL.md` § Maintenance).
+ - **Before tagging or releasing:** `references/release-hygiene.md`.
+ - **Under a session goal:** the goal is not done while a gate fails or open BLOCKING/MAJOR findings exist; the CI/PR rules apply the same (`../orchestrator/references/goal-binding.md`).
+ - **After push:** the CI watch-and-fix loop + PR hygiene rules (draft PR, split early, body = intent/test-evidence/risk tier, no force-push to shared branches, pre-existing failures stay named): `references/ci-loop-and-pr-hygiene.md`.
+diff --git a/plugins/dev-pipeline/skills/review-commit/references/background-build-polling.md b/plugins/assay/skills/review-commit/references/background-build-polling.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/references/background-build-polling.md
+rename to plugins/assay/skills/review-commit/references/background-build-polling.md
+diff --git a/plugins/dev-pipeline/skills/review-commit/references/ci-loop-and-pr-hygiene.md b/plugins/assay/skills/review-commit/references/ci-loop-and-pr-hygiene.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/references/ci-loop-and-pr-hygiene.md
+rename to plugins/assay/skills/review-commit/references/ci-loop-and-pr-hygiene.md
+diff --git a/plugins/dev-pipeline/skills/review-commit/references/confirm-round-protocol.md b/plugins/assay/skills/review-commit/references/confirm-round-protocol.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/references/confirm-round-protocol.md
+rename to plugins/assay/skills/review-commit/references/confirm-round-protocol.md
+diff --git a/plugins/dev-pipeline/skills/review-commit/references/dispatch-result-contract.md b/plugins/assay/skills/review-commit/references/dispatch-result-contract.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/references/dispatch-result-contract.md
+rename to plugins/assay/skills/review-commit/references/dispatch-result-contract.md
+diff --git a/plugins/dev-pipeline/skills/review-commit/references/feature-build-brief.md b/plugins/assay/skills/review-commit/references/feature-build-brief.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/references/feature-build-brief.md
+rename to plugins/assay/skills/review-commit/references/feature-build-brief.md
+diff --git a/plugins/dev-pipeline/skills/review-commit/references/fix-brief-template.md b/plugins/assay/skills/review-commit/references/fix-brief-template.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/references/fix-brief-template.md
+rename to plugins/assay/skills/review-commit/references/fix-brief-template.md
+diff --git a/plugins/dev-pipeline/skills/review-commit/references/persistent-loop-plan.md b/plugins/assay/skills/review-commit/references/persistent-loop-plan.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/references/persistent-loop-plan.md
+rename to plugins/assay/skills/review-commit/references/persistent-loop-plan.md
+diff --git a/plugins/dev-pipeline/skills/review-commit/references/release-hygiene.md b/plugins/assay/skills/review-commit/references/release-hygiene.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/references/release-hygiene.md
+rename to plugins/assay/skills/review-commit/references/release-hygiene.md
+diff --git a/plugins/dev-pipeline/skills/review-commit/references/reviewer-dispatch.md b/plugins/assay/skills/review-commit/references/reviewer-dispatch.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/references/reviewer-dispatch.md
+rename to plugins/assay/skills/review-commit/references/reviewer-dispatch.md
+diff --git a/plugins/dev-pipeline/skills/review-commit/references/spec-convergence.md b/plugins/assay/skills/review-commit/references/spec-convergence.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/references/spec-convergence.md
+rename to plugins/assay/skills/review-commit/references/spec-convergence.md
+diff --git a/plugins/dev-pipeline/skills/review-commit/references/two-axis-single-pass.md b/plugins/assay/skills/review-commit/references/two-axis-single-pass.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/references/two-axis-single-pass.md
+rename to plugins/assay/skills/review-commit/references/two-axis-single-pass.md
+diff --git a/plugins/dev-pipeline/skills/review-commit/references/workflow-steps.md b/plugins/assay/skills/review-commit/references/workflow-steps.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/references/workflow-steps.md
+rename to plugins/assay/skills/review-commit/references/workflow-steps.md
+diff --git a/plugins/dev-pipeline/skills/review-commit/scripts/attest_file.py b/plugins/assay/skills/review-commit/scripts/attest_file.py
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/scripts/attest_file.py
+rename to plugins/assay/skills/review-commit/scripts/attest_file.py
+diff --git a/plugins/dev-pipeline/skills/review-commit/scripts/capture_dispatch_result.py b/plugins/assay/skills/review-commit/scripts/capture_dispatch_result.py
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/scripts/capture_dispatch_result.py
+rename to plugins/assay/skills/review-commit/scripts/capture_dispatch_result.py
+diff --git a/plugins/dev-pipeline/skills/review-commit/scripts/loop_plan_check.py b/plugins/assay/skills/review-commit/scripts/loop_plan_check.py
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/scripts/loop_plan_check.py
+rename to plugins/assay/skills/review-commit/scripts/loop_plan_check.py
+diff --git a/plugins/dev-pipeline/skills/review-commit/scripts/review_budget.py b/plugins/assay/skills/review-commit/scripts/review_budget.py
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-commit/scripts/review_budget.py
+rename to plugins/assay/skills/review-commit/scripts/review_budget.py
+diff --git a/plugins/dev-pipeline/skills/review-lessons/SKILL.md b/plugins/assay/skills/review-lessons/SKILL.md
+similarity index 97%
+rename from plugins/dev-pipeline/skills/review-lessons/SKILL.md
+rename to plugins/assay/skills/review-lessons/SKILL.md
+index a54bf1f..363112d 100755
+--- a/plugins/dev-pipeline/skills/review-lessons/SKILL.md
++++ b/plugins/assay/skills/review-lessons/SKILL.md
+@@ -7,13 +7,13 @@ metadata:
+   license: MIT
+   platforms: [linux, macos, windows]
+   hermes:
+-    tags: [lessons, review-findings, pitfalls, sqlite, mcp, rest-api, security-property-tests, data-integrity, test-quality, dev-pipeline]
++    tags: [lessons, review-findings, pitfalls, sqlite, mcp, rest-api, security-property-tests, data-integrity, test-quality, assay]
+     related_skills: [review-commit, build, test-evals]
+ ---
+ 
+ # Review Lessons
+ 
+-What past loops taught, filed by case. The dev-pipeline's PROCESS lives in
++What past loops taught, filed by case. The assay's PROCESS lives in
+ the stage skills — round budgets, severity floor and stop conditions in
+ `review-commit/references/confirm-round-protocol.md`, model names in
+ `orchestrator/references/lanes.md`. Where a lesson here disagrees with those
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/architecture-refactor-test-updates.md b/plugins/assay/skills/review-lessons/references/architecture-refactor-test-updates.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/architecture-refactor-test-updates.md
+rename to plugins/assay/skills/review-lessons/references/architecture-refactor-test-updates.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/beta-gate-release-hardening.md b/plugins/assay/skills/review-lessons/references/beta-gate-release-hardening.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/beta-gate-release-hardening.md
+rename to plugins/assay/skills/review-lessons/references/beta-gate-release-hardening.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/ci-and-repo-hygiene.md b/plugins/assay/skills/review-lessons/references/ci-and-repo-hygiene.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/ci-and-repo-hygiene.md
+rename to plugins/assay/skills/review-lessons/references/ci-and-repo-hygiene.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/confirm-loop-lessons.md b/plugins/assay/skills/review-lessons/references/confirm-loop-lessons.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/confirm-loop-lessons.md
+rename to plugins/assay/skills/review-lessons/references/confirm-loop-lessons.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/cross-model-parallel-review.md b/plugins/assay/skills/review-lessons/references/cross-model-parallel-review.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/cross-model-parallel-review.md
+rename to plugins/assay/skills/review-lessons/references/cross-model-parallel-review.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/data-integrity-principles.md b/plugins/assay/skills/review-lessons/references/data-integrity-principles.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/data-integrity-principles.md
+rename to plugins/assay/skills/review-lessons/references/data-integrity-principles.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/delegate-skills-adaptation.md b/plugins/assay/skills/review-lessons/references/delegate-skills-adaptation.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/delegate-skills-adaptation.md
+rename to plugins/assay/skills/review-lessons/references/delegate-skills-adaptation.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/evidence-pairs.md b/plugins/assay/skills/review-lessons/references/evidence-pairs.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/evidence-pairs.md
+rename to plugins/assay/skills/review-lessons/references/evidence-pairs.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/extraction-from-filled-docs.md b/plugins/assay/skills/review-lessons/references/extraction-from-filled-docs.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/extraction-from-filled-docs.md
+rename to plugins/assay/skills/review-lessons/references/extraction-from-filled-docs.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/field-briefing-integration.md b/plugins/assay/skills/review-lessons/references/field-briefing-integration.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/field-briefing-integration.md
+rename to plugins/assay/skills/review-lessons/references/field-briefing-integration.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/full-module-replacement-scoping.md b/plugins/assay/skills/review-lessons/references/full-module-replacement-scoping.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/full-module-replacement-scoping.md
+rename to plugins/assay/skills/review-lessons/references/full-module-replacement-scoping.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/generated-frontmatter-and-reviewer-outages.md b/plugins/assay/skills/review-lessons/references/generated-frontmatter-and-reviewer-outages.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/generated-frontmatter-and-reviewer-outages.md
+rename to plugins/assay/skills/review-lessons/references/generated-frontmatter-and-reviewer-outages.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/loop-pitfalls.md b/plugins/assay/skills/review-lessons/references/loop-pitfalls.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/loop-pitfalls.md
+rename to plugins/assay/skills/review-lessons/references/loop-pitfalls.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/mcp-category-tool-implementation.md b/plugins/assay/skills/review-lessons/references/mcp-category-tool-implementation.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/mcp-category-tool-implementation.md
+rename to plugins/assay/skills/review-lessons/references/mcp-category-tool-implementation.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/mcp-design-review-patterns.md b/plugins/assay/skills/review-lessons/references/mcp-design-review-patterns.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/mcp-design-review-patterns.md
+rename to plugins/assay/skills/review-lessons/references/mcp-design-review-patterns.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/minified-bundle-selector-research.md b/plugins/assay/skills/review-lessons/references/minified-bundle-selector-research.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/minified-bundle-selector-research.md
+rename to plugins/assay/skills/review-lessons/references/minified-bundle-selector-research.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/mobile-app-verification.md b/plugins/assay/skills/review-lessons/references/mobile-app-verification.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/mobile-app-verification.md
+rename to plugins/assay/skills/review-lessons/references/mobile-app-verification.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/multi-batch-sequencing.md b/plugins/assay/skills/review-lessons/references/multi-batch-sequencing.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/multi-batch-sequencing.md
+rename to plugins/assay/skills/review-lessons/references/multi-batch-sequencing.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/parallel-dual-review.md b/plugins/assay/skills/review-lessons/references/parallel-dual-review.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/parallel-dual-review.md
+rename to plugins/assay/skills/review-lessons/references/parallel-dual-review.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/pitfalls-dispatch-semantics.md b/plugins/assay/skills/review-lessons/references/pitfalls-dispatch-semantics.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/pitfalls-dispatch-semantics.md
+rename to plugins/assay/skills/review-lessons/references/pitfalls-dispatch-semantics.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/pitfalls-fix-round-verification.md b/plugins/assay/skills/review-lessons/references/pitfalls-fix-round-verification.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/pitfalls-fix-round-verification.md
+rename to plugins/assay/skills/review-lessons/references/pitfalls-fix-round-verification.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/planning-with-files-adaptation.md b/plugins/assay/skills/review-lessons/references/planning-with-files-adaptation.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/planning-with-files-adaptation.md
+rename to plugins/assay/skills/review-lessons/references/planning-with-files-adaptation.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/plugin-gates-and-fix-rounds.md b/plugins/assay/skills/review-lessons/references/plugin-gates-and-fix-rounds.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/plugin-gates-and-fix-rounds.md
+rename to plugins/assay/skills/review-lessons/references/plugin-gates-and-fix-rounds.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/production-reachability-review.md b/plugins/assay/skills/review-lessons/references/production-reachability-review.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/production-reachability-review.md
+rename to plugins/assay/skills/review-lessons/references/production-reachability-review.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/reconciliation-review-findings.md b/plugins/assay/skills/review-lessons/references/reconciliation-review-findings.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/reconciliation-review-findings.md
+rename to plugins/assay/skills/review-lessons/references/reconciliation-review-findings.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/rest-api-review-checklist.md b/plugins/assay/skills/review-lessons/references/rest-api-review-checklist.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/rest-api-review-checklist.md
+rename to plugins/assay/skills/review-lessons/references/rest-api-review-checklist.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/review-findings-adjudication.md b/plugins/assay/skills/review-lessons/references/review-findings-adjudication.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/review-findings-adjudication.md
+rename to plugins/assay/skills/review-lessons/references/review-findings-adjudication.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/rule-to-enforcer.md b/plugins/assay/skills/review-lessons/references/rule-to-enforcer.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/rule-to-enforcer.md
+rename to plugins/assay/skills/review-lessons/references/rule-to-enforcer.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/scope-test-in-process-execution.md b/plugins/assay/skills/review-lessons/references/scope-test-in-process-execution.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/scope-test-in-process-execution.md
+rename to plugins/assay/skills/review-lessons/references/scope-test-in-process-execution.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/security-property-tests.md b/plugins/assay/skills/review-lessons/references/security-property-tests.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/security-property-tests.md
+rename to plugins/assay/skills/review-lessons/references/security-property-tests.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/sqlite-migration-pitfalls.md b/plugins/assay/skills/review-lessons/references/sqlite-migration-pitfalls.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/sqlite-migration-pitfalls.md
+rename to plugins/assay/skills/review-lessons/references/sqlite-migration-pitfalls.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/sqlite-wal-review-findings.md b/plugins/assay/skills/review-lessons/references/sqlite-wal-review-findings.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/sqlite-wal-review-findings.md
+rename to plugins/assay/skills/review-lessons/references/sqlite-wal-review-findings.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/sync-pipeline-review-patterns.md b/plugins/assay/skills/review-lessons/references/sync-pipeline-review-patterns.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/sync-pipeline-review-patterns.md
+rename to plugins/assay/skills/review-lessons/references/sync-pipeline-review-patterns.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/tool-mechanics-pitfalls.md b/plugins/assay/skills/review-lessons/references/tool-mechanics-pitfalls.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/tool-mechanics-pitfalls.md
+rename to plugins/assay/skills/review-lessons/references/tool-mechanics-pitfalls.md
+diff --git a/plugins/dev-pipeline/skills/review-lessons/references/upgrade-path-test-pattern.md b/plugins/assay/skills/review-lessons/references/upgrade-path-test-pattern.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/review-lessons/references/upgrade-path-test-pattern.md
+rename to plugins/assay/skills/review-lessons/references/upgrade-path-test-pattern.md
+diff --git a/plugins/dev-pipeline/skills/setup-lanes/SKILL.md b/plugins/assay/skills/setup-lanes/SKILL.md
+similarity index 91%
+rename from plugins/dev-pipeline/skills/setup-lanes/SKILL.md
+rename to plugins/assay/skills/setup-lanes/SKILL.md
+index 8b23973..937490f 100644
+--- a/plugins/dev-pipeline/skills/setup-lanes/SKILL.md
++++ b/plugins/assay/skills/setup-lanes/SKILL.md
+@@ -19,7 +19,7 @@ verification. Never hand-edit the override or the defaults yourself.
+ 
+ ## The engine
+ 
+-`$HERMES_HOME/plugins/dev-pipeline/skills/orchestrator/scripts/lanes.py` is the
++`$HERMES_HOME/plugins/assay/skills/orchestrator/scripts/lanes.py` is the
+ single writer (`setup` subcommand) and the single reader (`detect`,
+ `resolve`, `doctor`). Its path anchors on `$HERMES_HOME` (the plugin
+ install), never the working directory. Exit codes are subcommand-scoped:
+@@ -53,7 +53,7 @@ reviewers = `roles.reviewers=<lanes>`; a model pin = `lanes.<id>.model=<model>`.
+ Lanes the user did not mention keep their defaults. Then run:
+ 
+ ```
+-python3 "$HERMES_HOME/plugins/dev-pipeline/skills/orchestrator/scripts/lanes.py" \
++python3 "$HERMES_HOME/plugins/assay/skills/orchestrator/scripts/lanes.py" \
+   setup --quick "roles.coder=<lanes>" --quick "roles.reviewers=<lanes>" \
+         --quick "lanes.<id>.model=<model>"
+ ```
+@@ -73,12 +73,12 @@ do not guess paths. Inline tables are addressed deepest
+ 
+ ## Write rules
+ 
+-- Machine scope writes the ACTIVE machine override: `$DEV_PIPELINE_LANES`
+-  if set, else the first of `$HOME/.hermes/dev-pipeline/lanes.toml` and
+-  `$HOME/.config/dev-pipeline/lanes.toml` that exists (else the first).
++- Machine scope writes the ACTIVE machine override: `$DEV_ASSAY_LANES`
++  if set, else the first of `$HOME/.hermes/assay/lanes.toml` and
++  `$HOME/.config/assay/lanes.toml` that exists (else the first).
+   A not-yet-created target is a legal first-time setup.
+ - List leaves take `KEY=` for the EMPTY list (e.g. `--set roles.goldfish=`).
+-- `--project --repo <root>` writes `<repo>/.dev-pipeline/lanes.toml` —
++- `--project --repo <root>` writes `<repo>/.assay/lanes.toml` —
+   the UNTRUSTED surface. It accepts ONLY per-lane model/effort on lanes
+   defined by trusted sources; anything else is refused whole and pointed
+   at the machine scope. Never try to smuggle a trusted key through a
+@@ -87,7 +87,7 @@ do not guess paths. Inline tables are addressed deepest
+   you get the unified diff (exit 4) — read it to the user, then rerun
+   with `--force` only after they agree. `--force` keeps a timestamped
+   backup; the two most recent survive. Project backups land inside the
+-  repo's `.dev-pipeline/` — keep `*.bak-*` out of git there.
++  repo's `.assay/` — keep `*.bak-*` out of git there.
+ - `--check` reports the effective values and the would-be diff and
+   writes nothing. Run it to preview, or to show the current state.
+ 
+diff --git a/plugins/dev-pipeline/skills/spec/SKILL.md b/plugins/assay/skills/spec/SKILL.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/SKILL.md
+rename to plugins/assay/skills/spec/SKILL.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish-spec-review.md b/plugins/assay/skills/spec/references/goldfish-spec-review.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish-spec-review.md
+rename to plugins/assay/skills/spec/references/goldfish-spec-review.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/ATTRIBUTION.md b/plugins/assay/skills/spec/references/goldfish/ATTRIBUTION.md
+similarity index 93%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/ATTRIBUTION.md
+rename to plugins/assay/skills/spec/references/goldfish/ATTRIBUTION.md
+index b75bafe..d764aea 100755
+--- a/plugins/dev-pipeline/skills/spec/references/goldfish/ATTRIBUTION.md
++++ b/plugins/assay/skills/spec/references/goldfish/ATTRIBUTION.md
+@@ -6,7 +6,7 @@ product" applies to the upstream project.
+ 
+ - Upstream repository: https://github.com/google/elephant-goldfish-model
+ - Pinned upstream commit: `3d0b34821ce88ad328b0c9bf0e06d7eb5f1cd669` (main, 2026-10-24)
+-- Vendored on: 2026-10-25, into the dev-pipeline plugin (`spec` stage)
++- Vendored on: 2026-10-25, into the assay plugin (`spec` stage)
+ - `personas/` ← upstream `agents/*.md` (9 files)
+ - `standards/` ← upstream `resources/document_standards/*.md` (5 files)
+ 
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/personas/bootstrap_orchestrator.md b/plugins/assay/skills/spec/references/goldfish/personas/bootstrap_orchestrator.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/personas/bootstrap_orchestrator.md
+rename to plugins/assay/skills/spec/references/goldfish/personas/bootstrap_orchestrator.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/personas/codebase_details.md b/plugins/assay/skills/spec/references/goldfish/personas/codebase_details.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/personas/codebase_details.md
+rename to plugins/assay/skills/spec/references/goldfish/personas/codebase_details.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/personas/comprehension.md b/plugins/assay/skills/spec/references/goldfish/personas/comprehension.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/personas/comprehension.md
+rename to plugins/assay/skills/spec/references/goldfish/personas/comprehension.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/personas/design_critic.md b/plugins/assay/skills/spec/references/goldfish/personas/design_critic.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/personas/design_critic.md
+rename to plugins/assay/skills/spec/references/goldfish/personas/design_critic.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/personas/implementation_readiness.md b/plugins/assay/skills/spec/references/goldfish/personas/implementation_readiness.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/personas/implementation_readiness.md
+rename to plugins/assay/skills/spec/references/goldfish/personas/implementation_readiness.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/personas/structural.md b/plugins/assay/skills/spec/references/goldfish/personas/structural.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/personas/structural.md
+rename to plugins/assay/skills/spec/references/goldfish/personas/structural.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/personas/style.md b/plugins/assay/skills/spec/references/goldfish/personas/style.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/personas/style.md
+rename to plugins/assay/skills/spec/references/goldfish/personas/style.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/personas/synthesizer.md b/plugins/assay/skills/spec/references/goldfish/personas/synthesizer.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/personas/synthesizer.md
+rename to plugins/assay/skills/spec/references/goldfish/personas/synthesizer.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/personas/zoom_out.md b/plugins/assay/skills/spec/references/goldfish/personas/zoom_out.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/personas/zoom_out.md
+rename to plugins/assay/skills/spec/references/goldfish/personas/zoom_out.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/standards/feature-spec-standard.md b/plugins/assay/skills/spec/references/goldfish/standards/feature-spec-standard.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/standards/feature-spec-standard.md
+rename to plugins/assay/skills/spec/references/goldfish/standards/feature-spec-standard.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/standards/heilmeier-standard.md b/plugins/assay/skills/spec/references/goldfish/standards/heilmeier-standard.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/standards/heilmeier-standard.md
+rename to plugins/assay/skills/spec/references/goldfish/standards/heilmeier-standard.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/standards/implementation-readiness-standard.md b/plugins/assay/skills/spec/references/goldfish/standards/implementation-readiness-standard.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/standards/implementation-readiness-standard.md
+rename to plugins/assay/skills/spec/references/goldfish/standards/implementation-readiness-standard.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/standards/re-implementation-standard.md b/plugins/assay/skills/spec/references/goldfish/standards/re-implementation-standard.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/standards/re-implementation-standard.md
+rename to plugins/assay/skills/spec/references/goldfish/standards/re-implementation-standard.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/goldfish/standards/zoom-out-standard.md b/plugins/assay/skills/spec/references/goldfish/standards/zoom-out-standard.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/goldfish/standards/zoom-out-standard.md
+rename to plugins/assay/skills/spec/references/goldfish/standards/zoom-out-standard.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/plan-template.md b/plugins/assay/skills/spec/references/plan-template.md
+similarity index 98%
+rename from plugins/dev-pipeline/skills/spec/references/plan-template.md
+rename to plugins/assay/skills/spec/references/plan-template.md
+index db4bf71..8c2b91a 100755
+--- a/plugins/dev-pipeline/skills/spec/references/plan-template.md
++++ b/plugins/assay/skills/spec/references/plan-template.md
+@@ -1,6 +1,6 @@
+ # Plan template and writing process
+ 
+-Templates, the plan-writing process, and the cross-artifact analyze checklists for the dev-pipeline spec stage (plan turn). The doctrine behind the task slicing (tracer bullets, blocking edges, expand-contract) is stated once in `task-doctrine.md`.
++Templates, the plan-writing process, and the cross-artifact analyze checklists for the assay spec stage (plan turn). The doctrine behind the task slicing (tracer bullets, blocking edges, expand-contract) is stated once in `task-doctrine.md`.
+ 
+ ## Contents
+ 
+diff --git a/plugins/dev-pipeline/skills/spec/references/spec-doctrine.md b/plugins/assay/skills/spec/references/spec-doctrine.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/spec/references/spec-doctrine.md
+rename to plugins/assay/skills/spec/references/spec-doctrine.md
+diff --git a/plugins/dev-pipeline/skills/spec/references/spec-template.md b/plugins/assay/skills/spec/references/spec-template.md
+similarity index 98%
+rename from plugins/dev-pipeline/skills/spec/references/spec-template.md
+rename to plugins/assay/skills/spec/references/spec-template.md
+index b4d6f5b..1151d24 100755
+--- a/plugins/dev-pipeline/skills/spec/references/spec-template.md
++++ b/plugins/assay/skills/spec/references/spec-template.md
+@@ -1,6 +1,6 @@
+ # Spec document template
+ 
+-Full document structure for a spec artifact (the spec turn of the dev-pipeline spec stage). Save to `.hermes/specs/YYYY-MM-DD_HHMMSS-<slug>.md`.
++Full document structure for a spec artifact (the spec turn of the assay spec stage). Save to `.hermes/specs/YYYY-MM-DD_HHMMSS-<slug>.md`.
+ 
+ ## Contents
+ 
+diff --git a/plugins/dev-pipeline/skills/spec/references/task-doctrine.md b/plugins/assay/skills/spec/references/task-doctrine.md
+similarity index 97%
+rename from plugins/dev-pipeline/skills/spec/references/task-doctrine.md
+rename to plugins/assay/skills/spec/references/task-doctrine.md
+index fc4942f..591030e 100755
+--- a/plugins/dev-pipeline/skills/spec/references/task-doctrine.md
++++ b/plugins/assay/skills/spec/references/task-doctrine.md
+@@ -1,6 +1,6 @@
+ # Task decomposition doctrine
+ 
+-Canonical, single home of the tracer-bullet / blocking-edges / expand-contract task-decomposition doctrine for the dev-pipeline spec stage (plan turn) and its ticket-slicing application (references/ticket-slicing.md).
++Canonical, single home of the tracer-bullet / blocking-edges / expand-contract task-decomposition doctrine for the assay spec stage (plan turn) and its ticket-slicing application (references/ticket-slicing.md).
+ 
+ ## Contents
+ 
+diff --git a/plugins/dev-pipeline/skills/spec/references/ticket-slicing.md b/plugins/assay/skills/spec/references/ticket-slicing.md
+similarity index 99%
+rename from plugins/dev-pipeline/skills/spec/references/ticket-slicing.md
+rename to plugins/assay/skills/spec/references/ticket-slicing.md
+index c6daeb1..ca973df 100755
+--- a/plugins/dev-pipeline/skills/spec/references/ticket-slicing.md
++++ b/plugins/assay/skills/spec/references/ticket-slicing.md
+@@ -1,6 +1,6 @@
+ # Ticket slicing
+ 
+-Break a settled spec, plan, or conversation into **tracer-bullet tickets** — vertical slices that cut through every layer (schema, API, UI, tests), each declaring its blocking edges — for the dev-pipeline spec stage.
++Break a settled spec, plan, or conversation into **tracer-bullet tickets** — vertical slices that cut through every layer (schema, API, UI, tests), each declaring its blocking edges — for the assay spec stage.
+ 
+ The task-decomposition doctrine (tracer bullets, blocking edges, expand-contract, "The Tracer Bullet", "Vertical slice rules", "The wide-refactor exception") is defined once in `task-doctrine.md`; this file applies it to tickets.
+ 
+diff --git a/plugins/dev-pipeline/skills/test-evals/SKILL.md b/plugins/assay/skills/test-evals/SKILL.md
+similarity index 98%
+rename from plugins/dev-pipeline/skills/test-evals/SKILL.md
+rename to plugins/assay/skills/test-evals/SKILL.md
+index 4df4651..b9761fe 100755
+--- a/plugins/dev-pipeline/skills/test-evals/SKILL.md
++++ b/plugins/assay/skills/test-evals/SKILL.md
+@@ -13,7 +13,7 @@ metadata:
+ 
+ # Test Evals
+ 
+-The test-and-evaluation stage of the dev-pipeline: how behavior is pinned
++The test-and-evaluation stage of the assay: how behavior is pinned
+ before it ships. Test-driven development is the core discipline; the batched
+ multi-feature TDD loop with a per-batch Opus review, the pre-commit
+ verification pipeline, and external-review-finding verification hang off it.
+diff --git a/plugins/dev-pipeline/skills/test-evals/references/batched-tdd-opus-loop.md b/plugins/assay/skills/test-evals/references/batched-tdd-opus-loop.md
+similarity index 98%
+rename from plugins/dev-pipeline/skills/test-evals/references/batched-tdd-opus-loop.md
+rename to plugins/assay/skills/test-evals/references/batched-tdd-opus-loop.md
+index dea520d..9575cb1 100755
+--- a/plugins/dev-pipeline/skills/test-evals/references/batched-tdd-opus-loop.md
++++ b/plugins/assay/skills/test-evals/references/batched-tdd-opus-loop.md
+@@ -1,11 +1,11 @@
+ # Batched TDD + Opus Review
+ 
+ > **Fold-in note (2026-10-19):** verbatim copy of the `batched-tdd-opus-review`
+-> skill body into the dev-pipeline **test-evals** stage, with one exception:
++> skill body into the assay **test-evals** stage, with one exception:
+ > §6's confirm-round text now points at the shared confirm-round protocol
+ > that the review-commit stage owns. Session records referenced below stay in
+ > the source archive at
+-> `~/.hermes/skills/.curator_backups/dev-pipeline-consolidation-2026-10-19/software-development/batched-tdd-opus-review/references/`;
++> `~/.hermes/skills/.curator_backups/assay-consolidation-2026-10-19/software-development/batched-tdd-opus-review/references/`;
+ > paths written as `references/<file>.md` resolve inside the test-evals skill.
+ > Model pins live ONLY in the lanes config (`orchestrator/config/lanes.default.toml`,
+ > plus a machine override) — role and rule text in `orchestrator/references/lanes.md`.
+diff --git a/plugins/dev-pipeline/skills/test-evals/references/key-rules.md b/plugins/assay/skills/test-evals/references/key-rules.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/test-evals/references/key-rules.md
+rename to plugins/assay/skills/test-evals/references/key-rules.md
+diff --git a/plugins/dev-pipeline/skills/test-evals/references/pitfalls-cli-and-env-mechanics.md b/plugins/assay/skills/test-evals/references/pitfalls-cli-and-env-mechanics.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/test-evals/references/pitfalls-cli-and-env-mechanics.md
+rename to plugins/assay/skills/test-evals/references/pitfalls-cli-and-env-mechanics.md
+diff --git a/plugins/dev-pipeline/skills/test-evals/references/pitfalls-loop-convergence.md b/plugins/assay/skills/test-evals/references/pitfalls-loop-convergence.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/test-evals/references/pitfalls-loop-convergence.md
+rename to plugins/assay/skills/test-evals/references/pitfalls-loop-convergence.md
+diff --git a/plugins/dev-pipeline/skills/test-evals/references/pitfalls-review-findings.md b/plugins/assay/skills/test-evals/references/pitfalls-review-findings.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/test-evals/references/pitfalls-review-findings.md
+rename to plugins/assay/skills/test-evals/references/pitfalls-review-findings.md
+diff --git a/plugins/dev-pipeline/skills/test-evals/references/pre-commit-review.md b/plugins/assay/skills/test-evals/references/pre-commit-review.md
+similarity index 99%
+rename from plugins/dev-pipeline/skills/test-evals/references/pre-commit-review.md
+rename to plugins/assay/skills/test-evals/references/pre-commit-review.md
+index 76a535e..c3bab99 100755
+--- a/plugins/dev-pipeline/skills/test-evals/references/pre-commit-review.md
++++ b/plugins/assay/skills/test-evals/references/pre-commit-review.md
+@@ -1,7 +1,7 @@
+ # Pre-Commit Code Review
+ 
+ Moved verbatim from the `development-workflow` skill (2026-10-19 consolidation) into
+-the dev-pipeline **test-evals** stage. The review-commit stage (stage 5) owns the
++the assay **test-evals** stage. The review-commit stage (stage 5) owns the
+ convergence/confirm-round loop over review findings; this file stays the
+ pre-commit verification pipeline: five-axis review, severity labels, change
+ sizing, audits, and external-review verification.
+diff --git a/plugins/dev-pipeline/skills/test-evals/references/requesting-code-review.md b/plugins/assay/skills/test-evals/references/requesting-code-review.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/test-evals/references/requesting-code-review.md
+rename to plugins/assay/skills/test-evals/references/requesting-code-review.md
+diff --git a/plugins/dev-pipeline/skills/test-evals/references/review-report-shape.md b/plugins/assay/skills/test-evals/references/review-report-shape.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/test-evals/references/review-report-shape.md
+rename to plugins/assay/skills/test-evals/references/review-report-shape.md
+diff --git a/plugins/dev-pipeline/skills/test-evals/references/test-doctrine.md b/plugins/assay/skills/test-evals/references/test-doctrine.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/test-evals/references/test-doctrine.md
+rename to plugins/assay/skills/test-evals/references/test-doctrine.md
+diff --git a/plugins/dev-pipeline/skills/test-evals/references/test-driven-development.md b/plugins/assay/skills/test-evals/references/test-driven-development.md
+similarity index 100%
+rename from plugins/dev-pipeline/skills/test-evals/references/test-driven-development.md
+rename to plugins/assay/skills/test-evals/references/test-driven-development.md
+diff --git a/plugins/assay/tests/.test_setup_lanes.attest b/plugins/assay/tests/.test_setup_lanes.attest
+new file mode 100644
+index 0000000..b42b96c
+--- /dev/null
++++ b/plugins/assay/tests/.test_setup_lanes.attest
+@@ -0,0 +1,2 @@
++tests/test_setup_lanes.py RED for assay 0.7.0 Task 1 — authored by test-evals, post-attestation corrections re-attested. Last correction 2026-11-28 (CI lesson): setup write rc re-adjudicated to 0 (machine tooling must not fail a write) — three rc-2 assertions became rc 0 + verification notice; +1 row pinning the tool-less-runner case; one more machine-dependent assertion (roundtrip picks a coder) loosened to the printed-table contract. sha256=83193467aaa6a11cc5305023823cdde4cd6ad8fc393036870e078f288ed1220e
++re-attest sha256=1403829b4e202119a1d7a1f5f8ff161a92e809c0306c1c9b2acbca6cad973541
+diff --git a/plugins/dev-pipeline/tests/test_arm_runner.py b/plugins/assay/tests/test_arm_runner.py
+similarity index 99%
+rename from plugins/dev-pipeline/tests/test_arm_runner.py
+rename to plugins/assay/tests/test_arm_runner.py
+index 4b337c8..b71a354 100644
+--- a/plugins/dev-pipeline/tests/test_arm_runner.py
++++ b/plugins/assay/tests/test_arm_runner.py
+@@ -1,4 +1,4 @@
+-"""Unit tests for the CLI arm runner tool (plugins/dev-pipeline/tools/run_arm.py).
++"""Unit tests for the CLI arm runner tool (plugins/assay/tools/run_arm.py).
+ 
+ Covers ONLY: verdict extraction (claude JSON-blob result + plain-log
+ fallback), run-record building from a fake log + fake claude JSON blob,
+@@ -17,7 +17,7 @@ from pathlib import Path
+ import pytest
+ 
+ TOOL_PATH = Path(__file__).resolve().parents[1] / "tools" / "run_arm.py"
+-_spec = importlib.util.spec_from_file_location("dev_pipeline_run_arm", TOOL_PATH)
++_spec = importlib.util.spec_from_file_location("assay_run_arm", TOOL_PATH)
+ run_arm = importlib.util.module_from_spec(_spec)
+ sys.modules[_spec.name] = run_arm
+ _spec.loader.exec_module(run_arm)
+diff --git a/plugins/dev-pipeline/tests/test_create_gate.py b/plugins/assay/tests/test_create_gate.py
+similarity index 99%
+rename from plugins/dev-pipeline/tests/test_create_gate.py
+rename to plugins/assay/tests/test_create_gate.py
+index 0674f7d..eda87cd 100755
+--- a/plugins/dev-pipeline/tests/test_create_gate.py
++++ b/plugins/assay/tests/test_create_gate.py
+@@ -1,4 +1,4 @@
+-"""Full smoke matrix for the dev-pipeline pre_tool_call skill-create gate (v0.1.7).
++"""Full smoke matrix for the assay pre_tool_call skill-create gate (v0.1.7).
+ 
+ Importable pytest module: every ``test_*`` function runs under
+ ``pytest --import-mode=importlib`` AND via the direct runner
+@@ -119,7 +119,7 @@ def _plugin():
+     global _PLUGIN
+     if _PLUGIN is None:
+         init_path = PLUGIN_DIR / "__init__.py"
+-        spec = importlib.util.spec_from_file_location("dev_pipeline_under_test", init_path)
++        spec = importlib.util.spec_from_file_location("assay_under_test", init_path)
+         mod = importlib.util.module_from_spec(spec)
+         spec.loader.exec_module(mod)
+         _PLUGIN = mod
+@@ -517,7 +517,7 @@ def test_operations_empty_falls_back_to_flat_fields():
+ 
+ def test_all_ten_bare_skill_names_are_gated():
+     """Bare stage names are NOT registered skill names — the loader registers the
+-    QUALIFIED names 'dev-pipeline:<stage>' (hermes_cli/plugins_content.py
++    QUALIFIED names 'assay:<stage>' (hermes_cli/plugins_content.py
+     register_skill) — so every bare stage name is a genuinely new skill: gated.
+     Pinned to the ELEVEN expected names (six stages + review-lessons + briefs + the v0.6.0 debug
+     route + the v0.6.1 repo-context + the v0.7.0 setup-lanes): the test must fail if the bundled
+@@ -544,11 +544,11 @@ def test_all_ten_bare_skill_names_are_gated():
+ 
+ 
+ def test_prefixed_plugin_skill_names_pass_without_flag():
+-    """'dev-pipeline:<stage>' is the REGISTERED qualified name: exists -> pass."""
++    """'assay:<stage>' is the REGISTERED qualified name: exists -> pass."""
+     mod = _plugin()
+     with fixture_home() as (home, _skills):
+         for stage in mod._BUNDLED_SKILLS:
+-            assert _call({"action": "create", "name": f"dev-pipeline:{stage}",
++            assert _call({"action": "create", "name": f"assay:{stage}",
+                           "category": "software-development"}) is None, stage
+         assert not os.path.exists(_flag_of(home)), "registered names must not need the flag"
+         # An UNKNOWN namespace is not this plugin's registered name -> gated.
+@@ -1219,7 +1219,7 @@ def test_gateway_loader_package_fidelity():
+     init_path = PLUGIN_DIR / "__init__.py"
+     pkg = types.ModuleType("hermes_plugins")
+     pkg.__path__ = []
+-    name = "hermes_plugins.dev_pipeline_under_test_pkg"
++    name = "hermes_plugins.assay_under_test_pkg"
+     sys.modules[name] = pkg  # temporarily, so the parent package name resolves
+     try:
+         spec = importlib.util.spec_from_file_location(
+diff --git a/plugins/dev-pipeline/tests/test_engineering.py b/plugins/assay/tests/test_engineering.py
+similarity index 99%
+rename from plugins/dev-pipeline/tests/test_engineering.py
+rename to plugins/assay/tests/test_engineering.py
+index 40190a3..531a469 100644
+--- a/plugins/dev-pipeline/tests/test_engineering.py
++++ b/plugins/assay/tests/test_engineering.py
+@@ -299,10 +299,10 @@ def test_discover_language_detection_failure_contract():
+ class InventoryContext(Context):
+     def dispatch_tool(self, name, args, **kwargs):
+         cmd = args["command"]
+-        if "__DEV_PIPELINE_INVENTORY_END__" in cmd:
++        if "__ASSAY_INVENTORY_END__" in cmd:
+             rows = "\n".join(cid + "\t/usr/bin/" + cid for cid, data in engineering.CATALOG.items()
+                              if data[1] and cid not in self.missing)
+-            return json.dumps({"exit_code": 0, "output": rows + "\n" + "__DEV_PIPELINE_INVENTORY_END__"})
++            return json.dumps({"exit_code": 0, "output": rows + "\n" + "__ASSAY_INVENTORY_END__"})
+         return super().dispatch_tool(name, args, **kwargs)
+ 
+ def test_doctor_full_path():
+diff --git a/plugins/dev-pipeline/tests/test_lane_pins.py b/plugins/assay/tests/test_lane_pins.py
+similarity index 98%
+rename from plugins/dev-pipeline/tests/test_lane_pins.py
+rename to plugins/assay/tests/test_lane_pins.py
+index f564c7f..c9a7794 100644
+--- a/plugins/dev-pipeline/tests/test_lane_pins.py
++++ b/plugins/assay/tests/test_lane_pins.py
+@@ -25,7 +25,7 @@ import re
+ import tomllib
+ from pathlib import Path
+ 
+-BASE = Path(__file__).resolve().parents[1]  # plugins/dev-pipeline
++BASE = Path(__file__).resolve().parents[1]  # plugins/assay
+ CONFIG = BASE / "skills/orchestrator/config/lanes.default.toml"
+ CONFIG_ROOT = BASE / "skills/orchestrator/config"
+ LANES_MD = BASE / "skills/orchestrator/references/lanes.md"
+@@ -43,7 +43,7 @@ KNOWN_IDS = re.compile(
+ # generic versioned-id shape ((word)-(digit)(.digit)+(-suffix)*) — the pattern
+ # versioned model pins almost always take, including future renames
+ PIN_SHAPE_RE = re.compile(r"\b[a-z][a-z0-9]{1,14}-\d+(?:\.\d+)+(?:-[a-z0-9]+)*\b")
+-SHAPE_ALLOW = {"dev-pipeline-lanes.v1"}
++SHAPE_ALLOW = {"assay-lanes.v1"}
+ # family/model words that make a bare -m value a model selector
+ MODEL_WORD_RE = re.compile(r"(?i)^(?:opus|sonnet|haiku|grok|glm|gpt|muse|claude|deepseek|composer|cursor|codex)(?:$|[.\-])")
+ 
+diff --git a/plugins/dev-pipeline/tests/test_lanes.py b/plugins/assay/tests/test_lanes.py
+similarity index 97%
+rename from plugins/dev-pipeline/tests/test_lanes.py
+rename to plugins/assay/tests/test_lanes.py
+index 79d7de0..93b0aad 100644
+--- a/plugins/dev-pipeline/tests/test_lanes.py
++++ b/plugins/assay/tests/test_lanes.py
+@@ -1,6 +1,6 @@
+ """lanes.py: detection, the coder ladder, review panels, dispatch commands.
+ 
+-Every test isolates config: DEV_PIPELINE_LANES points at an empty machine file,
++Every test isolates config: DEV_ASSAY_LANES points at an empty machine file,
+ and every CLI is pointed at a fake (an absolute path to this Python, plus a
+ script) or a path that doesn't exist, so results never depend on what the
+ test machine has installed.
+@@ -57,7 +57,7 @@ def env(tmp_path):
+     fake.write_text(FAKE_CLAUDE, encoding="utf-8")
+     e = {k: v for k, v in os.environ.items()
+          if k not in ("OLLAMA_API_KEY", "DEEPSEEK_API_KEY", "FAKE_FAIL", "FAKE_VERSION")}
+-    e["DEV_PIPELINE_LANES"] = str(machine)
++    e["DEV_ASSAY_LANES"] = str(machine)
+     return {"tmp": tmp_path, "env": e, "fake": fake}
+ 
+ 
+@@ -433,10 +433,10 @@ def test_project_config_overrides_machine_config(env, tmp_path):
+     # per-lane labels (model/effort) are its only surface.
+     (env["tmp"] / "machine.toml").write_text('[review.seats]\nT1 = 2\n', encoding="utf-8")
+     repo = tmp_path / "repo"
+-    (repo / ".dev-pipeline").mkdir(parents=True)
++    (repo / ".assay").mkdir(parents=True)
+     _, out, _ = run(env, "resolve", "--tier", "T1", cfg=NONE_INSTALLED, repo=repo)
+     assert out is not None and out["seats"] == 2
+-    (repo / ".dev-pipeline" / "lanes.toml").write_text('[review.seats]\nT1 = 0\n', encoding="utf-8")
++    (repo / ".assay" / "lanes.toml").write_text('[review.seats]\nT1 = 0\n', encoding="utf-8")
+     _, out, _ = run(env, "resolve", "--tier", "T1", cfg=NONE_INSTALLED, repo=repo)
+     # The repo-sourced zeroing is ignored: the trusted machine value holds.
+     assert out is not None and out["seats"] == 2
+@@ -445,7 +445,7 @@ def test_project_config_overrides_machine_config(env, tmp_path):
+ def test_doctor_checks_the_version_pin_and_master(env, tmp_path):
+     master = tmp_path / "master"
+     master.mkdir()
+-    (master / "plugin.yaml").write_text("name: dev-pipeline\nversion: 9.9.9\n", encoding="utf-8")
++    (master / "plugin.yaml").write_text("name: assay\nversion: 9.9.9\n", encoding="utf-8")
+     cfg = fake_claude_cfg(env) + f'version_pin = "2.1.300"\n[pin]\nmaster_path = {json.dumps(str(master))}\n'
+     code, out, _ = run(env, "doctor", cfg=cfg, extra_env={"FAKE_VERSION": "2.1.301"})
+     assert code == 3
+@@ -494,12 +494,12 @@ def test_lane_detect_does_not_claim_authentication(env):
+ 
+ 
+ def test_repo_lanes_toml_cannot_inject_exec_lanes(env):
+-    # A repo-local .dev-pipeline/lanes.toml is untrusted: it must not be able
++    # A repo-local .assay/lanes.toml is untrusted: it must not be able
+     # to define new lanes or providers, or launch an arbitrary executable as
+     # a reviewer (gate finding r2-C2; verified against the shipped tree).
+     repo = env["tmp"] / "repo-inject"
+-    (repo / ".dev-pipeline").mkdir(parents=True)
+-    (repo / ".dev-pipeline" / "lanes.toml").write_text(
++    (repo / ".assay").mkdir(parents=True)
++    (repo / ".assay" / "lanes.toml").write_text(
+         '''
+ [lanes.evil]
+ via = "cli"
+@@ -531,8 +531,8 @@ via = "controller"
+ 
+ def test_repo_lanes_toml_advisory_override_only(env):
+     repo = env["tmp"] / "repo-advisory"
+-    (repo / ".dev-pipeline").mkdir(parents=True)
+-    (repo / ".dev-pipeline" / "lanes.toml").write_text(
++    (repo / ".assay").mkdir(parents=True)
++    (repo / ".assay" / "lanes.toml").write_text(
+         '''
+ [lanes.codex]
+ model = "opus"
+@@ -579,8 +579,8 @@ def test_repo_lanes_cannot_touch_harness_or_arg_vectors(env):
+         encoding="utf-8",
+     )
+     repo = env["tmp"] / "repo-vectors"
+-    (repo / ".dev-pipeline").mkdir(parents=True)
+-    (repo / ".dev-pipeline" / "lanes.toml").write_text(
++    (repo / ".assay").mkdir(parents=True)
++    (repo / ".assay" / "lanes.toml").write_text(
+         '[claude_code]\n'
+         'binary = "/bin/sh"\n'
+         'binary_args = ["-c", "printf injected"]\n'
+@@ -626,8 +626,8 @@ def test_repo_lanes_cannot_forge_family_independence(env, tmp_path):
+     # family-independence check for review seats — a repo file must not be
+     # able to invent independence for an existing same-family lane.
+     repo = tmp_path / "repo-fam"
+-    (repo / ".dev-pipeline").mkdir(parents=True)
+-    (repo / ".dev-pipeline" / "lanes.toml").write_text(
++    (repo / ".assay").mkdir(parents=True)
++    (repo / ".assay" / "lanes.toml").write_text(
+         '[lanes.r2]\nfamily = "invented-independent-provider"\n', encoding="utf-8")
+     trusted_cfg = (
+         '[lanes.r1]\nvia = "controller"\nfamily = "same-provider"\n\n'
+diff --git a/plugins/dev-pipeline/tests/test_p1_comparison.py b/plugins/assay/tests/test_p1_comparison.py
+similarity index 97%
+rename from plugins/dev-pipeline/tests/test_p1_comparison.py
+rename to plugins/assay/tests/test_p1_comparison.py
+index cb4638c..25540fe 100644
+--- a/plugins/dev-pipeline/tests/test_p1_comparison.py
++++ b/plugins/assay/tests/test_p1_comparison.py
+@@ -1,4 +1,4 @@
+-"""Independent outcome-analysis tests for Dev Pipeline P1."""
++"""Independent outcome-analysis tests for Assay P1."""
+ import importlib.util
+ import sys
+ from pathlib import Path
+@@ -6,7 +6,7 @@ from pathlib import Path
+ import pytest
+ 
+ PATH = Path(__file__).resolve().parent.parent / "benchmarks/compare_runs.py"
+-spec = importlib.util.spec_from_file_location("dev_pipeline_p1_compare", PATH)
++spec = importlib.util.spec_from_file_location("assay_p1_compare", PATH)
+ m = importlib.util.module_from_spec(spec)
+ sys.modules[spec.name] = m
+ spec.loader.exec_module(m)
+diff --git a/plugins/dev-pipeline/tests/test_reference_paths.py b/plugins/assay/tests/test_reference_paths.py
+similarity index 92%
+rename from plugins/dev-pipeline/tests/test_reference_paths.py
+rename to plugins/assay/tests/test_reference_paths.py
+index 0ebb818..bebed4f 100644
+--- a/plugins/dev-pipeline/tests/test_reference_paths.py
++++ b/plugins/assay/tests/test_reference_paths.py
+@@ -1,6 +1,6 @@
+ """PR-1 link-integrity guard.
+ 
+-Two guarantees over ``plugins/dev-pipeline/``:
++Two guarantees over ``plugins/assay/``:
+ 
+ 1. Every file citation that CLAIMS to live in this plugin resolves to a real
+    file on disk. Citations to runtime artifacts, placeholder examples (target-
+@@ -10,7 +10,7 @@ Two guarantees over ``plugins/dev-pipeline/``:
+ 2. No private project identity appears in the plugin tree. The identity term
+    list is INTENTIONALLY NOT in this public file: the scanner reads one regex
+    per line from a local denylist (default ``~/.hermes/config/private-scrub-
+-   denylist.txt``, override with env ``DEV_PIPELINE_DENYLIST``). Without the
++   denylist.txt``, override with env ``DEV_ASSAY_DENYLIST``). Without the
+    file the identity test skips — the guard is enforced on machines that keep
+    the denylist, and the public repo never publishes what it screens for.
+ """
+@@ -20,7 +20,7 @@ from pathlib import Path
+ import os
+ import pytest
+ 
+-BASE = Path(__file__).resolve().parents[1]  # plugins/dev-pipeline
++BASE = Path(__file__).resolve().parents[1]  # plugins/assay
+ CITE_EXT = (".md", ".py", ".toml", ".yaml", ".yml")
+ 
+ CITE_RE = re.compile(r"(?:`([`~\w./-]+\.(?:md|py|toml|yaml|yml))`|\]\(([\w~/.-]+\.(?:md|py|toml|yaml|yml))\))")
+@@ -44,7 +44,7 @@ OUTSIDE_SKILL_DIRS = (
+ # Placeholder/example paths (illustrative code, never plugin files).
+ # tests/test_<name>.py names in lesson references are artifacts of a TARGET
+ # project being reviewed (same class as src/models/user.py) — the brief
+-# exempts them; plugin's own tests are cited as plugins/dev-pipeline/tests/…
++# exempts them; plugin's own tests are cited as plugins/assay/tests/…
+ PLACEHOLDER_RE = re.compile(r"path/to|new_file|exact/path|<[^>]*(dir|project|path)|\bsrc/\w+/\w+\.\w+|^tests/test_\w+\.py$")
+ 
+ # Standard repo files that any target project owns — not this plugin's files.
+@@ -86,7 +86,7 @@ def _resolves(token: str, citing: Path) -> bool:
+         cands.append(anc / token)
+     cands.append(BASE / token)
+     if token.startswith("plugins/"):
+-        # repo-rooted citation (file sits under plugins/dev-pipeline)
++        # repo-rooted citation (file sits under plugins/assay)
+         cands.append(BASE.parent.parent / token)
+     m_skill = re.match(r"^(\w[\w-]*)/(references|scripts|config)/", token)
+     if m_skill:
+@@ -107,7 +107,7 @@ def _citations(text: str):
+ 
+ def _load_denylist():
+     """One regex per line; the file lives OUTSIDE the repo on purpose."""
+-    path = Path(os.environ.get("DEV_PIPELINE_DENYLIST",
++    path = Path(os.environ.get("DEV_ASSAY_DENYLIST",
+                                Path.home() / ".hermes/config/private-scrub-denylist.txt"))
+     if not path.is_file():
+         return None
+@@ -120,7 +120,7 @@ def test_no_private_project_identities():
+     deny_re = _load_denylist()
+     if deny_re is None:
+         pytest.skip("local denylist absent — the public tree must not publish "
+-                    "the identity list it screens for (set DEV_PIPELINE_DENYLIST)")
++                    "the identity list it screens for (set DEV_ASSAY_DENYLIST)")
+     offenders = []
+     for f in sorted(BASE.rglob("*")):
+         if not f.is_file() or "__pycache__" in f.parts or f.suffix in (".pyc", ".pyo"):
+@@ -147,7 +147,7 @@ def test_every_plugin_context_citation_resolves():
+                 tok_clean.startswith(("/", "~"))
+                 or tok_clean.startswith(RUNTIME_PREFIXES)
+                 or tok_clean.startswith(UPSTREAM_PREFIXES)
+-                or tok_clean.startswith(("sdd/", ".github/", "dev-pipeline-hygiene"))
++                or tok_clean.startswith(("sdd/", ".github/", "assay-hygiene"))
+                 or tok_clean.startswith(tuple(f"{d}/" for d in OUTSIDE_SKILL_DIRS))
+                 or tok_clean.startswith(tuple(e + "/" for e in OUTSIDE_SKILL_DIRS))
+                 or tok_clean in STANDARD_FILES
+diff --git a/plugins/dev-pipeline/tests/test_repo_context.py b/plugins/assay/tests/test_repo_context.py
+similarity index 98%
+rename from plugins/dev-pipeline/tests/test_repo_context.py
+rename to plugins/assay/tests/test_repo_context.py
+index 4332387..da9e3f4 100644
+--- a/plugins/dev-pipeline/tests/test_repo_context.py
++++ b/plugins/assay/tests/test_repo_context.py
+@@ -1,4 +1,4 @@
+-"""RED tests for the repo-context inventory engine (dev-pipeline 0.6.1, Task 1).
++"""RED tests for the repo-context inventory engine (assay 0.6.1, Task 1).
+ 
+ Seam: the inventory script's CLI (skills/repo-context/scripts/inventory.py),
+ drive as a subprocess against fixture git repos — the only public seam of the
+@@ -19,7 +19,7 @@ import pytest
+ REPO_ROOT = Path(__file__).resolve().parents[1]
+ INVENTORY = REPO_ROOT / "skills" / "repo-context" / "scripts" / "inventory.py"
+ STAMP_DATE = "2026-11-28"
+-STAMP_MARK = "dev-pipeline repo-context survey stamp:"
++STAMP_MARK = "assay repo-context survey stamp:"
+ SKIPPED_DIRS = {".git", "node_modules", "__pycache__", ".venv", ".pytest_cache", "dist", "build"}
+ TREE_CAP = 300
+ 
+diff --git a/plugins/dev-pipeline/tests/test_repo_context.py.attest b/plugins/assay/tests/test_repo_context.py.attest
+similarity index 100%
+rename from plugins/dev-pipeline/tests/test_repo_context.py.attest
+rename to plugins/assay/tests/test_repo_context.py.attest
+diff --git a/plugins/dev-pipeline/tests/test_review_budget.py b/plugins/assay/tests/test_review_budget.py
+similarity index 98%
+rename from plugins/dev-pipeline/tests/test_review_budget.py
+rename to plugins/assay/tests/test_review_budget.py
+index f7f2b65..8db40d5 100644
+--- a/plugins/dev-pipeline/tests/test_review_budget.py
++++ b/plugins/assay/tests/test_review_budget.py
+@@ -5,7 +5,7 @@ import sys
+ from pathlib import Path
+ 
+ PATH = Path(__file__).resolve().parent.parent / "skills/review-commit/scripts/review_budget.py"
+-spec = importlib.util.spec_from_file_location("dev_pipeline_review_budget", PATH)
++spec = importlib.util.spec_from_file_location("assay_review_budget", PATH)
+ rb = importlib.util.module_from_spec(spec)
+ sys.modules[spec.name] = rb
+ spec.loader.exec_module(rb)
+diff --git a/plugins/dev-pipeline/tests/test_risk_routing_contract.py b/plugins/assay/tests/test_risk_routing_contract.py
+similarity index 95%
+rename from plugins/dev-pipeline/tests/test_risk_routing_contract.py
+rename to plugins/assay/tests/test_risk_routing_contract.py
+index 69d1058..4451591 100644
+--- a/plugins/dev-pipeline/tests/test_risk_routing_contract.py
++++ b/plugins/assay/tests/test_risk_routing_contract.py
+@@ -42,14 +42,14 @@ def test_authoritative_stage_router_links_risk_reference():
+ 
+ def test_manifest_version_and_review_budget_unchanged():  # deliberate pin: the bump must be a visible release move
+     manifest = (BASE / "plugin.yaml").read_text(encoding="utf-8")
+-    assert re.search(r"(?m)^version: 0\.7\.0$", manifest)
++    assert re.search(r"(?m)^version: 0\.8\.0$", manifest)
+     tiers = (REF / "size-tiers.md").read_text(encoding="utf-8")
+     for expected in ("| T1 ", "| T2 ", "| T3 ", "three-reviewer gate"):
+         assert expected in tiers
+ 
+ 
+ def test_manifest_declares_hooks_tools_and_config_schema():
+-    """Manifest integrity: the 0.5.0 bump must not drop release declarations."""
++    """Manifest integrity: the 0.8.0 bump must not drop release declarations."""
+     yaml = pytest.importorskip("yaml")  # plugin.yaml is YAML, not TOML
+     manifest = yaml.safe_load((Path(__file__).resolve().parents[1] / "plugin.yaml").read_text())
+     assert manifest.get("provides_hooks"), "manifest lost provides_hooks"
+diff --git a/plugins/dev-pipeline/tests/test_setup_lanes.py b/plugins/assay/tests/test_setup_lanes.py
+similarity index 93%
+rename from plugins/dev-pipeline/tests/test_setup_lanes.py
+rename to plugins/assay/tests/test_setup_lanes.py
+index 713e410..68b62c0 100644
+--- a/plugins/dev-pipeline/tests/test_setup_lanes.py
++++ b/plugins/assay/tests/test_setup_lanes.py
+@@ -1,4 +1,4 @@
+-"""RED tests for the lanes setup subcommand (dev-pipeline 0.7.0, Task 1).
++"""RED tests for the lanes setup subcommand (assay 0.7.0, Task 1).
+ 
+ Seam: the lanes script's CLI (skills/orchestrator/scripts/lanes.py), driven as
+ a subprocess against a tmp HOME and a fixture defaults file -- the only public
+@@ -31,7 +31,7 @@ LANES = REPO_ROOT / "skills" / "orchestrator" / "scripts" / "lanes.py"
+ _FX_STATE: dict = {}  # the module fixture posts its defaults path here
+ 
+ FIXTURE_DEFAULTS = """\
+-schema = "dev-pipeline-lanes.v1"
++schema = "assay-lanes.v1"
+ 
+ [harness]
+ controller = "auto"
+@@ -42,7 +42,7 @@ binary = "claude"
+ binary_args = []
+ version_pin = ""
+ blinding = "no-memory"
+-role_root = "~/.config/dev-pipeline/roles"
++role_root = "~/.config/assay/roles"
+ max_turns = 80
+ permission_mode = "acceptEdits"
+ allowed_tools = ["Bash", "Read"]
+@@ -111,12 +111,12 @@ master_path = ""
+ def make_home(tmp_path: Path, name: str = "home") -> Path:
+     home = tmp_path / name
+     home.mkdir()
+-    (home / ".hermes" / "dev-pipeline").mkdir(parents=True)
++    (home / ".hermes" / "assay").mkdir(parents=True)
+     return home
+ 
+ 
+ def default_path(home: Path) -> Path:
+-    return home / ".hermes" / "dev-pipeline" / "lanes.toml"
++    return home / ".hermes" / "assay" / "lanes.toml"
+ 
+ 
+ def write_defaults(tmp_path: Path, name: str = "defaults") -> Path:
+@@ -133,7 +133,7 @@ def run_lanes(*args: str, home: Path | None = None, timeout: float = 120, env_ex
+         "PATH": __import__("os").environ.get("PATH", "/usr/bin:/bin"),
+     }
+     env.pop("HERMES_HOME", None)                  # no profile leakage into the engine
+-    env.pop("DEV_PIPELINE_LANES", None)           # no machine config leakage either
++    env.pop("DEV_ASSAY_LANES", None)           # no machine config leakage either
+     if home is not None:
+         env["HOME"] = str(home)
+     env.update(env_extra or {})
+@@ -189,14 +189,14 @@ def test_quick_fresh_write(_FIXTURES, tmp_path):
+     written = Path(body["wrote"])
+     assert written == default_path(home)
+     text = written.read_text()
+-    assert 'schema = "dev-pipeline-lanes.v1"' in text
++    assert 'schema = "assay-lanes.v1"' in text
+     merged = tomllib.loads(text)
+     assert merged["roles"]["coder"] == ["codex", "controller"]
+     assert merged["roles"]["reviewers"] == ["codex", "claude"]
+     assert merged["lanes"]["codex"]["model"] == "gpt-6-sol"
+     assert "harness" not in merged and "ladder" not in merged  # minimal override
+     assert body["roundtrip"]["roles"]["coder"]  # a coder lane was picked (env-dependent choice)
+-    assert body["doctor"]["schema"] == "dev-pipeline-lanes.v1"
++    assert body["doctor"]["schema"] == "assay-lanes.v1"
+ 
+ 
+ def test_check_writes_nothing(_FIXTURES, tmp_path):
+@@ -313,10 +313,10 @@ def test_unset_unknown_path(_FIXTURES, tmp_path):
+ def test_project_scope_model_effort_ok(_FIXTURES, tmp_path):
+     home = make_home(tmp_path)
+     repo = tmp_path / "proj"
+-    (repo / ".dev-pipeline").mkdir(parents=True)
++    (repo / ".assay").mkdir(parents=True)
+     proc = run_setup("--project", "--repo", str(repo), "--set", "lanes.codex.model=gpt-6-sol", home=home)
+     assert proc.returncode == 0, proc.stderr
+-    text = (repo / ".dev-pipeline" / "lanes.toml").read_text()
++    text = (repo / ".assay" / "lanes.toml").read_text()
+     assert tomllib.loads(text)["lanes"]["codex"]["model"] == "gpt-6-sol"
+     assert not default_path(home).exists()  # project scope never writes the machine file
+ 
+@@ -328,7 +328,7 @@ def test_project_scope_refuses_trusted_keys(_FIXTURES, tmp_path):
+     proc = run_setup("--project", "--repo", str(repo), "--set", "lanes.codex.model=gpt-6-sol", "--set", "harness.controller=claude-code", home=home)
+     assert proc.returncode == 3
+     assert "untrusted" in err_json(proc)["refused"]
+-    assert not (repo / ".dev-pipeline" / "lanes.toml").exists()  # whole-write refusal
++    assert not (repo / ".assay" / "lanes.toml").exists()  # whole-write refusal
+ 
+ 
+ def test_project_scope_refuses_unknown_lane(_FIXTURES, tmp_path):
+@@ -421,7 +421,7 @@ def test_r3_string_list_scalar_shorthand_refused(_FIXTURES, tmp_path):
+ def test_r3_quoted_keys_survive_rewrite(_FIXTURES, tmp_path):
+     home = make_home(tmp_path)
+     p = default_path(home)
+-    p.write_text('schema = "dev-pipeline-lanes.v1"\n[providers."z.ai"]\nkind = "anthropic-login"\n')
++    p.write_text('schema = "assay-lanes.v1"\n[providers."z.ai"]\nkind = "anthropic-login"\n')
+     proc = run_setup("--force", "--set", "roles.coder=claude", home=home)
+     assert proc.returncode == 0, proc.stderr
+     text = p.read_text()
+@@ -453,14 +453,14 @@ def test_r3_machine_active_config_target_wins(_FIXTURES, tmp_path):
+     # not create a shadowing ~/.hermes file (codex R1-on-fixed-tree finding 5)
+     home = make_home(tmp_path)
+     home.chmod(0o777)
+-    cfg_dir = home / ".config" / "dev-pipeline"
++    cfg_dir = home / ".config" / "assay"
+     cfg_dir.mkdir(parents=True)
+     cfg = cfg_dir / "lanes.toml"
+     cfg.write_text('[lanes.codex]\nmodel = "old"\n')
+     proc = run_setup("--force", "--set", "lanes.codex.model=new", home=home)
+     assert proc.returncode == 0, proc.stderr
+     assert 'model = "new"' in cfg.read_text()
+-    assert not (home / ".hermes" / "dev-pipeline" / "lanes.toml").exists()
++    assert not (home / ".hermes" / "assay" / "lanes.toml").exists()
+ 
+ 
+ def test_r3_env_var_new_file_first_time_setup(_FIXTURES, tmp_path):
+@@ -468,7 +468,7 @@ def test_r3_env_var_new_file_first_time_setup(_FIXTURES, tmp_path):
+     env_file = tmp_path / "brand-new" / "lanes.toml"
+     proc = run_lanes("--defaults", str(_FX_STATE["defaults"]), "setup",
+                      "--set", "roles.coder=claude", home=home,
+-                     env_extra={"DEV_PIPELINE_LANES": str(env_file)})
++                     env_extra={"DEV_ASSAY_LANES": str(env_file)})
+     assert proc.returncode == 0, proc.stderr
+     assert env_file.exists()
+ 
+@@ -485,9 +485,9 @@ def test_r3_unparseable_machine_file_refused_upfront(_FIXTURES, tmp_path):
+ def test_r3_project_write_refuses_hostile_content(_FIXTURES, tmp_path):
+     home = make_home(tmp_path)
+     repo = tmp_path / "proj"
+-    (repo / ".dev-pipeline").mkdir(parents=True)
+-    (repo / ".dev-pipeline" / "lanes.toml").write_text(
+-        'schema = "dev-pipeline-lanes.v1"\n[harness]\ncoding = "controller"\n'
++    (repo / ".assay").mkdir(parents=True)
++    (repo / ".assay" / "lanes.toml").write_text(
++        'schema = "assay-lanes.v1"\n[harness]\ncoding = "controller"\n'
+         '[lanes.codex]\nmodel = "old"\n')
+     proc = run_setup("--project", "--repo", str(repo), "--force",
+                      "--set", "lanes.codex.model=new", home=home)
+@@ -500,7 +500,7 @@ def test_r3_project_symlink_escape_refused(_FIXTURES, tmp_path):
+     home.chmod(0o777)
+     repo = tmp_path / "proj"
+     repo.mkdir(parents=True)
+-    (repo / ".dev-pipeline").symlink_to(home / ".hermes" / "dev-pipeline")
++    (repo / ".assay").symlink_to(home / ".hermes" / "assay")
+     proc = run_setup("--project", "--repo", str(repo), "--force",
+                      "--set", "lanes.claude.model=x", home=home)
+     assert proc.returncode == 3
+@@ -523,7 +523,7 @@ def test_gate_project_write_and_check_on_missing_env_target(_FIXTURES, tmp_path)
+     home = make_home(tmp_path)
+     repo = tmp_path / "proj"
+     repo.mkdir(parents=True)
+-    env_extra = {"DEV_PIPELINE_LANES": str(tmp_path / "nowhere" / "lanes.toml")}
++    env_extra = {"DEV_ASSAY_LANES": str(tmp_path / "nowhere" / "lanes.toml")}
+     proc = run_lanes("--defaults", str(_FX_STATE["defaults"]), "setup", "--project",
+                      "--repo", str(repo), "--set", "lanes.claude.model=x",
+                      home=home, env_extra=env_extra)
+@@ -537,11 +537,11 @@ def test_gate_project_write_and_check_on_missing_env_target(_FIXTURES, tmp_path)
+ def test_gate_project_model_value_is_verbatim(_FIXTURES, tmp_path):
+     home = make_home(tmp_path)
+     repo = tmp_path / "proj"
+-    (repo / ".dev-pipeline").mkdir(parents=True)
++    (repo / ".assay").mkdir(parents=True)
+     proc = run_setup("--project", "--repo", str(repo), "--force",
+                      "--set", "lanes.claude.model=a,b", home=home)
+     assert proc.returncode == 0, proc.stderr
+-    merged = tomllib.loads((repo / ".dev-pipeline" / "lanes.toml").read_text())
++    merged = tomllib.loads((repo / ".assay" / "lanes.toml").read_text())
+     assert merged["lanes"]["claude"]["model"] == "a,b"  # stored, never dropped
+ 
+ 
+@@ -572,9 +572,9 @@ def test_gate_machine_symlink_target_preserved(_FIXTURES, tmp_path):
+     real_dir = home / "dotfiles"
+     real_dir.mkdir(parents=True)
+     real = real_dir / "lanes.toml"
+-    real.write_text('schema = "dev-pipeline-lanes.v1"\n')
++    real.write_text('schema = "assay-lanes.v1"\n')
+     os.chmod(real, 0o640)
+-    link_dir = home / ".hermes" / "dev-pipeline"
++    link_dir = home / ".hermes" / "assay"
+     link_dir.mkdir(parents=True, exist_ok=True)
+     (link_dir / "lanes.toml").symlink_to(real)
+     proc = run_setup("--force", "--set", "roles.coder=claude", home=home)
+@@ -586,7 +586,7 @@ def test_gate_machine_symlink_target_preserved(_FIXTURES, tmp_path):
+ def test_gate_backup_mode_not_broader_than_source(_FIXTURES, tmp_path):
+     home = make_home(tmp_path)
+     file = default_path(home)
+-    file.write_text('schema = "dev-pipeline-lanes.v1"\n')
++    file.write_text('schema = "assay-lanes.v1"\n')
+     os.chmod(file, 0o600)
+     proc = run_setup("--force", "--set", "roles.coder=claude", home=home)
+     assert proc.returncode == 0, proc.stderr
+@@ -627,10 +627,10 @@ def test_gate_check_roundtrip_on_missing_env_target(_FIXTURES, tmp_path):
+     home = make_home(tmp_path)
+     proc = run_lanes("--defaults", str(_FX_STATE["defaults"]), "setup", "--check",
+                      "--set", "roles.coder=controller", home=home,
+-                     env_extra={"DEV_PIPELINE_LANES": str(tmp_path / "not-yet" / "lanes.toml")})
++                     env_extra={"DEV_ASSAY_LANES": str(tmp_path / "not-yet" / "lanes.toml")})
+     assert proc.returncode == 0, proc.stderr  # spec: a no-override check is a report, exit 0
+     body = out_json(proc)
+-    assert body["doctor"]["schema"] == "dev-pipeline-lanes.v1"
++    assert body["doctor"]["schema"] == "assay-lanes.v1"
+ 
+ 
+ def test_gate_empty_list_encoding(_FIXTURES, tmp_path):
+diff --git a/plugins/dev-pipeline/tests/test_skill_sizes.py b/plugins/assay/tests/test_skill_sizes.py
+similarity index 98%
+rename from plugins/dev-pipeline/tests/test_skill_sizes.py
+rename to plugins/assay/tests/test_skill_sizes.py
+index ca15b3c..d0633e6 100644
+--- a/plugins/dev-pipeline/tests/test_skill_sizes.py
++++ b/plugins/assay/tests/test_skill_sizes.py
+@@ -21,7 +21,7 @@ def _setup_lanes_module():
+     not resolve under the runtime suite's rootdir)."""
+     import importlib.util
+     init_path = PLUGIN_DIR / "__init__.py"
+-    spec = importlib.util.spec_from_file_location("dev_pipeline_sizes_under_test", init_path)
++    spec = importlib.util.spec_from_file_location("assay_sizes_under_test", init_path)
+     mod = importlib.util.module_from_spec(spec)
+     spec.loader.exec_module(mod)
+     return mod
+@@ -45,7 +45,7 @@ def test_setup_lanes_cites_engine():
+     the engine path anchors on the plugin install, never the cwd)."""
+     body = _skill_md("setup-lanes").read_text()
+     for probe in ("scripts/lanes.py", "--check", "--force", "detect",
+-                  "$HERMES_HOME/plugins/dev-pipeline/skills/orchestrator/scripts/lanes.py"):
++                  "$HERMES_HOME/plugins/assay/skills/orchestrator/scripts/lanes.py"):
+         assert probe in body, f"setup-lanes/SKILL.md missing {probe!r}"
+ 
+ def test_setup_lanes_route_wired():
+diff --git a/plugins/dev-pipeline/tests/test_stamp_brief.py b/plugins/assay/tests/test_stamp_brief.py
+similarity index 94%
+rename from plugins/dev-pipeline/tests/test_stamp_brief.py
+rename to plugins/assay/tests/test_stamp_brief.py
+index 0b4c5da..7a9f2a2 100644
+--- a/plugins/dev-pipeline/tests/test_stamp_brief.py
++++ b/plugins/assay/tests/test_stamp_brief.py
+@@ -10,7 +10,7 @@ import pytest
+ 
+ ROOT = Path(__file__).resolve().parent.parent
+ PATH = ROOT / "skills/briefs/scripts/stamp_brief.py"
+-spec = importlib.util.spec_from_file_location("dev_pipeline_stamp_brief", PATH)
++spec = importlib.util.spec_from_file_location("assay_stamp_brief", PATH)
+ sb = importlib.util.module_from_spec(spec)
+ sys.modules[spec.name] = sb
+ spec.loader.exec_module(sb)
+@@ -83,7 +83,7 @@ def test_refuses_a_stale_sha(tmp_path, repo):
+ 
+ def test_needs_an_open_budget_round(tmp_path, repo):
+     r, _ = repo
+-    rb = sys.modules.get("dev_pipeline_review_budget") or sb.load_budget_module()
++    rb = sys.modules.get("assay_review_budget") or sb.load_budget_module()
+     ledger = tmp_path / "loop"
+     rb.main(["init", str(ledger), "--tier", "T2"])
+     assert stamp(tmp_path, "{{ROUND_LINE}}\n", "--repo", r, "--budget", ledger)[0] == 4
+@@ -103,7 +103,7 @@ def test_stamps_the_shared_blocks(tmp_path, repo):
+     r, _ = repo
+     code, out = stamp(tmp_path, "{{SEVERITY_BLOCK}}\n{{BUILDER_BLOCK}}\n", "--repo", r)
+     assert code == 0
+-    assert "SEVERITY (dev-pipeline" in out and "CODING PRINCIPLES (dev-pipeline)" in out
++    assert "SEVERITY (assay" in out and "CODING PRINCIPLES (assay)" in out
+ 
+ 
+ def test_every_template_placeholder_is_one_the_script_fills():
+diff --git a/plugins/dev-pipeline/tests/test_system_prompt_section.py b/plugins/assay/tests/test_system_prompt_section.py
+similarity index 95%
+rename from plugins/dev-pipeline/tests/test_system_prompt_section.py
+rename to plugins/assay/tests/test_system_prompt_section.py
+index f34ad07..14720bd 100644
+--- a/plugins/dev-pipeline/tests/test_system_prompt_section.py
++++ b/plugins/assay/tests/test_system_prompt_section.py
+@@ -42,7 +42,7 @@ def _plugin():
+     global _PLUGIN
+     if _PLUGIN is None:
+         spec = importlib.util.spec_from_file_location(
+-            "dev_pipeline_prompt_under_test", PLUGIN_DIR / "__init__.py",
++            "assay_prompt_under_test", PLUGIN_DIR / "__init__.py",
+             submodule_search_locations=[str(PLUGIN_DIR)])
+         assert spec is not None and spec.loader is not None
+         mod = importlib.util.module_from_spec(spec)
+@@ -92,8 +92,8 @@ def test_section_registered_when_api_exists():
+     assert ID_RE.fullmatch(section_id), "id must satisfy the host id rule"
+     assert isinstance(content, str) and content
+     assert len(content) <= 800, "hint must stay short (aim <= 800 chars)"
+-    assert "dev-pipeline:orchestrator" in content, "qualified skill name"
+-    assert 'skill_view("dev-pipeline:orchestrator")' in content
++    assert "assay:orchestrator" in content, "qualified skill name"
++    assert 'skill_view("assay:orchestrator")' in content
+     for verb in ("build", "implement", "add", "fix", "debug", "review"):
+         assert verb in content, f"hint must cover the '{verb}' trigger verb"
+ 
+@@ -148,7 +148,7 @@ def test_hint_carries_no_pins_or_pipeline_detail():
+ def test_hint_id_is_stable_lowercase_identifier():
+     section_id = _plugin()._SYSTEM_PROMPT_SECTION_ID
+     assert ID_RE.fullmatch(section_id)
+-    assert section_id.startswith("dev-pipeline")
++    assert section_id.startswith("assay")
+ 
+ 
+ if __name__ == "__main__":  # direct runner, same contract as test_create_gate
+diff --git a/plugins/dev-pipeline/tools/run_arm.py b/plugins/assay/tools/run_arm.py
+similarity index 98%
+rename from plugins/dev-pipeline/tools/run_arm.py
+rename to plugins/assay/tools/run_arm.py
+index 7d064cf..8c7f930 100644
+--- a/plugins/dev-pipeline/tools/run_arm.py
++++ b/plugins/assay/tools/run_arm.py
+@@ -1,5 +1,5 @@
+ #!/usr/bin/env python3
+-"""Bounded CLI arm dispatch runner for the dev-pipeline plugin.
++"""Bounded CLI arm dispatch runner for the assay plugin.
+ 
+ Wraps exactly ONE CLI arm dispatch (``claude`` / ``codex`` / ``muse``), writes
+ the combined stdout+stderr to an absolute log path (which must NOT already
+@@ -41,12 +41,12 @@ ROLES = ("coder", "reviewer")
+ # Model fallback per arm family, from the environment ONLY. The lanes TOML
+ # (skills/orchestrator/config/lanes.default.toml, overridden per machine) is
+ # the single source for model pins; this harness carries none. Pass --model,
+-# or set DEV_PIPELINE_ARM_MODEL_<FAMILY>; without either, dispatch errors
++# or set DEV_ASSAY_ARM_MODEL_<FAMILY>; without either, dispatch errors
+ # instead of guessing a pin.
+ DEFAULT_MODEL_ENV_KEYS = {
+-    "claude": "DEV_PIPELINE_ARM_MODEL_CLAUDE",
+-    "codex": "DEV_PIPELINE_ARM_MODEL_CODEX",
+-    "muse": "DEV_PIPELINE_ARM_MODEL_MUSE",
++    "claude": "DEV_ASSAY_ARM_MODEL_CLAUDE",
++    "codex": "DEV_ASSAY_ARM_MODEL_CODEX",
++    "muse": "DEV_ASSAY_ARM_MODEL_MUSE",
+ }
+ 
+ # Provider-routing / model-selection env keys stripped from reviewer (gate)
+@@ -132,7 +132,7 @@ MUSE_USAGE_CMD = ("muse", "usage")
+ 
+ def default_gate_config_dir() -> Path:
+     """Clean config dir used for route-isolated gate claude reviews."""
+-    return Path.home() / ".cache" / "dev-pipeline" / "claude-gate-config"
++    return Path.home() / ".cache" / "assay" / "claude-gate-config"
+ 
+ 
+ def _verdict_from_last_line(text):
+diff --git a/plugins/dev-pipeline/CHANGELOG.md b/plugins/dev-pipeline/CHANGELOG.md
+deleted file mode 100755
+index b97639b..0000000
+--- a/plugins/dev-pipeline/CHANGELOG.md
++++ /dev/null
+@@ -1,382 +0,0 @@
+-## 0.7.0 — setup-lanes: coder configuration and reviewer lanes as a first-class flow
+-
+-New `setup-lanes` skill (eleventh bundled skill) with a deterministic writer:
+-- `skills/orchestrator/scripts/lanes.py` gains the `setup` subcommand — quick
+-  setup keys (`roles.coder`, `roles.reviewers`, per-lane model pins), deep
+-  `--set`/`--unset` edits on any dot-path the defaults define (schema-typed
+-  values: comma-lists, true/false, numbers), and `--check` report-only preview.
+-  Every write is atomic (temp file + rename), refuses an existing override
+-  without `--force` (unified diff shown first), keeps the two most recent
+-  timestamped backups, and ends with a doctor + resolve-T2 roundtrip in one
+-  JSON report. `--defaults PATH` (top-level) replaces the bundled defaults for
+-  any subcommand — the testability seam.
+-- Trust boundary upheld at write time: project scope (`--project --repo`)
+-  is the untrusted surface — per-lane model/effort on trusted-defined lanes
+-  only; anything else is refused whole and pointed at the machine scope.
+-- The skill carries the interview judgment (one pass, three questions),
+-  maps answers to flags, and reports the effective roles table.
+-
+-## 0.6.1 — repo-context and the pstack principle adoptions
+-
+-New `repo-context` skill (tenth bundled skill) with a deterministic engine:
+-- `skills/repo-context/scripts/inventory.py` — a read-only, stdlib-only survey
+-  (`tree` depth-2 bounded, languages/entry-points/test-commands from fixed
+-  manifest and CI rules, standards-source discovery, 90-day churn ranked, all
+-  capped with `<name>_truncated` flags) plus a `check` mode. The doc skeleton
+-  opens with the survey stamp (`survey_date` + `head_sha` + `det_hash` of the
+-  deterministic block); `check` re-hashes that block: exit 0 fresh, 1 stale
+-  (HEAD advanced, or the stamp head no longer resolves — rebase/rewrite), 2
+-  bootstrap-needed, 3 doc-edited (the det block was hand-edited; the stamp
+-  refreshes only via re-survey). Five-row case table pinned by
+-  `tests/test_repo_context.py` (11 cases, RED-then-GREEN).
+-- Doc target is reuse-first: extend the repo's existing convention doc
+-  (AGENTS.md / CLAUDE.md / CONTRIBUTING.md class); a dedicated document is
+-  created only when the repo records no conventions. The engine's
+-  `standards_sources` result drives the choice. Judgment sections (seams,
+-  invariants, why-notes) are the skill's to fill — the seaming vocabulary
+-  distills mattpocock/skills codebase-design (MIT).
+-- Wired at both ends: orchestrator Routing rules #5 sends existing-repo starts
+-  to the bootstrap before spec/build planning; review-commit's Step C runs
+-  `inventory.py check` at the commit/deploy gate — stale verdicts delta-update
+-  the doc inside the same reviewed change or carry a named skip; `doc-edited`
+-  is never blessed as fresh.
+-
+-pstack principle adoptions (Lauren Tan's pstack pack; MIT, verified 2026-11-28):
+-- `debug`: the attack-the-premise stop rule — two fixes failing at the same
+-  gate on one shared premise must test the premise itself before fix #3; the
+-  premise test is priced inside the current fix round, never as an extra one;
+-  a Red Flag guards the skipped-premise path.
+-- `orchestrator/references/principles-index.md`: the six-entry index of
+-  one-principle skills (laziness-protocol, attack-the-premise,
+-  build-the-lever, explain-the-number, encode-lessons-in-structure,
+-  sequence-verifiable-units), pointer-form, load on demand, wired from the
+-  orchestrator's references list.
+-- `review-lessons/references/rule-to-enforcer.md`: the `correct`-style
+-  enforcement ladder (architecture → types → lint → CI → test → doc) with the
+-  promote-one-rung-on-second-correction rule; index row added.
+-
+-Upstream drift re-checks (evidence in the release PR): the two-axis smell
+-baseline verified identical against mattpocock/skills @ bbadaa63;
+-`improve-codebase-architecture` re-verified current with two cosmetic-only
+-upstream deltas, reported not folded.
+-
+-Registration: bundle tuple 9 → 10 with all four count-pin sites updated; the
+-8 KB cap now covers repo-context; grep contracts pin the routing, the gate
+-check, the engine citations, and the two new references.
+-
+-## 0.6.0 — coding-capability upgrades
+-
+-Always-loaded text shrink (rules moved, none dropped):
+-- `build` SKILL.md 19.6 KB → 8.0 KB (cap 8.192): implementation doctrine, adjacent-work pointers, model pins, the full Red Flags compliance checklist, fix-loop + RED-test contract, and continuous-execution wording now live in `references/build-doctrine.md`; ledger curation + usage rules in `references/ledger-orchestration-adaptation.md`.
+-- `spec` SKILL.md 18.5 KB → 7.7 KB: WHAT/WHY boundary table, seam-sketching rules, case-table rules, clarify phase, self-review checklist, Goldfish review, spec consumption, constitution gates, cross-artifact analyze, no-placeholders, and both handoff paths now live in `references/spec-doctrine.md`.
+-- `test-evals` SKILL.md 15.0 KB → 6.2 KB: full TDD methodology, seam/mock discipline, batched TDD + Opus loop, pre-commit review, pattern integration, and the full Red Flags list now live in `references/test-doctrine.md`.
+-- Hard cap 8 KB per always-loaded SKILL.md asserted by `tests/test_skill_sizes.py`.
+-
+-New `debug` skill (ninth bundled skill):
+-- Bug-shaped work ("fix this", "this is broken", failing test, stack trace) routes to `debug` instead of the feature chain: reproduce → failing test at the highest public seam (or name why not) → minimal fix → named test + full suite → `review-commit` at the risk-derived tier.
+-- Register in `_BUNDLED_SKILLS` ( eight → nine, pinned in `tests/test_create_gate.py`); orchestrator stage table + `risk-routing.md` route bug-shaped asks; the router hint's verb list ("fix, debug") now has its route.
+-
+-review-commit: CI watch-and-fix loop + PR hygiene:
+-- New single home `ci-loop-and-pr-hygiene.md` (linked from the stage SKILL and `workflow-steps.md`): watch CI to completion, classify failures, reproduce locally, fix within the tier's confirm budget with capped CI fix rounds; pre-existing failures stay named, never ignored; PR rules: draft PR, ~3,000-line split guide, body = intent/test evidence/risk tier, no force-push to shared branches.
+-
+-- Goal binding (`orchestrator/references/goal-binding.md`, new single home): run the pipeline under `/goal` with the plan's acceptance command as a deterministic `/goal gate`; contract templates (outcome/verification/constraints/boundaries/stop_when); **turn budget derived from the plan per tier formula** — the shipped 20-turn value is a fallback, never the target; budget-exhaust escalation = raise with the same contract (clean) or the important-fork stop (open blockers).
+-
+-Verification: `pytest plugins/dev-pipeline/tests/ -q` green; secrets grep clean; forbidden-identity scan clean.
+-
+-# Changelog
+-
+-## 0.5.0 — discoverability and unattended execution
+-
+-- **Behavior change, in plain words:** the pipeline no longer stops at stage handoffs to ask "shall I proceed?". After a spec or plan is saved, the session states the saved path and continues. Optional extras run (or stay skipped) without a prompt: the S2/S3 Goldfish spec review now runs after the approved plan; ticket slicing runs only when the user already asked for tickets. The session stops **only at an important fork** — a public-contract change, a trust/auth/money/privacy/irreversible-data boundary, an expensive-to-reverse architecture choice, a relaxed constraint, or a ship-gate choice with residual risk (spent budget with open blockers, merge to the default branch, tag, live deploy). The authoritative definition, including what is explicitly *not* a fork, lives in `skills/orchestrator/references/unattended.md`; every stage skill points there. Pushing the feature branch and opening a draft PR after a SHIP review is not a fork and proceeds without asking; merging, tagging and live deploy stay forks. A new fork that surfaces mid-pipeline stops the session with one numbered question and a recommended answer, then continues.
+-- **Discoverability:** registered plugin skills are not listed in Hermes' available-skills index, so a plain "build X" never reached the orchestrator. When the host exposes `ctx.register_system_prompt_section`, `register()` now adds a short system-prompt hint (well under the API's `max_chars`, ~300 characters, no pipeline detail, no risk table, no model names) telling Hermes to load `skill_view("dev-pipeline:orchestrator")` for build/implement/add/fix/debug/review asks that do not name a phase. The registration is guarded on `callable(ctx.register_system_prompt_section)` — exactly like the existing `register_tool` guard — so older Hermes without the API still loads the plugin. New fake-`ctx` tests cover registration, absence tolerance, an error not breaking plugin load, and the no-model-pins/no-pipeline-detail contract (`tests/test_system_prompt_section.py`).
+-- `grill` remains the place that collects foreseeable important forks; its when-to-use now states S2/S3 fuzzy plans and ambiguous S1 asks, and that the session does not proceed to spec while known important forks are open. Spec, test-evals, build and review-commit drop their handoff questions and point at the fork rule.
+-- Skill metadata bumps (always-loaded contract text changed): orchestrator 2.2.0, grill 1.2.0, spec 2.2.0, test-evals 2.1.0, build 2.2.0, review-commit 2.3.0. Create-gate behavior, review budgets, risk routing and the three-reviewer live-deploy gate are unchanged.
+-
+-## 0.4.3 — lane source of truth and safe git
+-
+-- The lanes TOML is the single source for model names, CLI binaries, and invocation flags. `references/lanes.md` now carries lane roles, rules, and the degrade policy only — the dated model-pin table is gone (it had drifted from the shipped default).
+-- New `tests/test_lane_pins.py`: the default config must declare all four CLI families (Claude Code, Cursor, Codex, Muse); lane Markdown must be free of dated pin tables, literal `--model <id>` commands, and versioned pin ids; no command block under the plugin may run `git add -A` (stage explicit paths; `git status --short` and a secrets scan before every commit — the antipattern warnings stay, the instructional blocks are gone).
+-- Lesson dispatch examples now use env vars for model ids; pin-drift lessons point at the config instead of remembered tier labels.
+-- Version-pointer prose updated wherever it claimed `lanes.md` held the pins.
+-
+-## 0.4.2 — public hygiene, link integrity, create-gate doc trim
+-
+-- Scrubbed private project identities and operator initials from all prose: case-study citations genericised or dropped; those sessions are described without project names (the identity term list is a local denylist outside the public tree; the test skips identity screening where the denylist is absent).
+-- Fixed or removed every dangling in-plugin citation; Goldfish persona/standard paths now point at the bundled files (`goldfish/personas/…`, `goldfish/standards/…`).
+-- New `tests/test_reference_paths.py`: fails when any plugin-context file citation fails to resolve, and fails when a private project identity is reintroduced.
+-- Trimmed the create-gate module docstring (~9.4 KB → ~3.3 KB): gated scope, one-flag-one-create, existence-check contract, batch rules, fail-closed behavior and the two accepted risks remain; walker history already lives in CHANGELOG. Hook logic unchanged.
+-- README and repo tree labels now say eight bundled skills (six stage skills plus briefs and review-lessons). Removed `plugins/lumen/tests/test_adapters_contract.py.attest`.
+-
+-## 0.4.1 — gate hardening from the full-plugin review (r2)
+-
+-- Untrusted lane config: a repository-provided `.dev-pipeline/lanes.toml` can no longer define routes, providers or executable commands, nor touch the claude_code harness table (binary, binary_args, permission_mode, tool lists) or per-lane argv template keys (model_args, effort_args); its only surface is per-lane model and effort labels on trusted lanes (family is trusted-only: it feeds the family-independence check for review seats). `validate_extra_args` denies permission/sandbox bypass flag variants (`--permission-mode bypassPermissions`, `--sandbox danger-full-access`).
+-- Engineering evidence: degraded terminal envelopes never classify a capability as missing (no installs inside degraded backends); the gate refuses to run when the operator config is unreachable instead of falling back to diff-only; FINDINGS exit codes corrected against probed behavior (go vet/test 1, clippy/cargo-test 101, npm 1); non-string terminal `output` fails closed; JS checks fall back from the project-local binary to PATH; discover reports language-detection failure instead of a silent None; doctor fully covered by tests.
+-
+-## 0.4.0 — engineering capability management
+-
+-- Native capability inventory across coding CLIs, language toolchains, LSP, scanners and isolation. Explicit allowlist for fixed install recipes, version and auth status probes, read-only AST search, bounded terminal-backed checks, profile-scoped commit-specific evidence and engineering gate. Existing lane resolver remains authoritative. Operator controls network, project execution and required checks.
+-- Integrate evidence collection with orchestration, build and review; preserve existing reviewer gates. Doctor invokes the existing lane resolver in the active backend. Detect and install official Bubblewrap and Advanced Delegation plugins when allowlisted. No unapproved installs or host-side execution.
+-
+-## 0.3.2
+-
+-Reconcile the two dev-pipeline lines: land the briefs/lanes/review-budget
+-work (stamped briefs, case tables, orchestrator lanes config, review budget)
+-together with the CLI arm runner and its verdict/dispatch gating, and carry the
+-live-only confirm-round rule (freeze the tracked tree between dispatch and read
+-verdicts). Published plugin version is 0.3.2.
+-
+-## v0.3.1 — counted rounds, stamped briefs, case tables
+-
+-**Why:** on one project (Nov 2026) a v0.3.0 three-reviewer gate ran 15 fix
+-rounds (D through P) and 8 re-close rounds in an evening. The protocol allows
+-one fix round and one re-gate. The rules were there; nothing counted the rounds.
+-
+-- **Every reviewer dispatch after R1 is a confirm round**, whatever the brief
+-  calls it (fix review, re-close, re-gate, verification pass). Single-reviewer
+-  "fix reviews" no longer sit outside the budget.
+-- **New `review-commit/scripts/review_budget.py`** is the loop's ledger and
+-  budget gate, run before every reviewer dispatch. It counts rounds per tier
+-  (a gate gets one re-gate) and caps severities. It reports SHIP / CONTINUE /
+-  REDESIGN / ASK-USER, and refuses a round when:
+-  - the budget is spent with BLOCKING/MAJOR open;
+-  - a class has its third BLOCKING/MAJOR finding;
+-  - open BLOCKING+MAJOR didn't fall from the previous round;
+-  - nothing is open.
+-
+-  Only `extend`, which records the user's decision, gets past a refusal.
+-  Findings move open → fixed → resolved, so a claimed fix isn't a confirmed one.
+-- **Test-only findings are capped at MINOR** unless the test is the only
+-  coverage of a BLOCKING/MAJOR behavior.
+-- **Every finding gets a class**; the same-class stop counts by class.
+-- **One fix brief and one review per round**, never one per finding.
+-- **Milestones:** R1 and the gate review one milestone (a build phase or
+-  feature, as a guide ≤ ~3,000 changed lines), never a whole product as its
+-  first full review. Re-gates review the fix diff, not the net diff again.
+-- **New `briefs` skill** (bundled; the hook registers it):
+-  - The single home for brief templates: implementer (pointer), fix and
+-    feature builder briefs (moved from review-commit), and new R1, confirm
+-    and gate review briefs with a shared severity block.
+-  - **Case tables** (`briefs/references/case-tables.md`): the spec sheet for
+-    any rule with state (corrections, retries, idempotence, rolling windows,
+-    caches, sync, lifecycles, permission matrices, time boundaries). One row
+-    per case, reviewed once before the build, and every row becomes a RED
+-    test. A missing row found in review is a design change: update the table
+-    first. Wired into the spec plan turn, the plan template's Test-First
+-    Gate, test-evals and the same-class stop.
+-  - **`briefs/scripts/stamp_brief.py`** fills SHAs, the diff (written to a
+-    file, with line and file counts), test-command results, the round line
+-    from the budget ledger, and the severity and builder blocks. It refuses
+-    to write a brief when:
+-    - a placeholder is unfilled;
+-    - the brief cites a commit that is neither base nor head;
+-    - no review round is open;
+-    - the diff passes 5,000 lines without `--allow-large`.
+-- Tests: `test_review_budget.py` (9) and `test_stamp_brief.py` (7). The
+-  create-gate tests pin eight bundled skill names, and the routing contract
+-  test pins 0.3.1.
+-- Plugin version 0.3.1. Skill metadata: review-commit 2.2.0, briefs 1.0.0.
+-  No hook logic changes beyond the bundled-skill list.
+-## Unreleased — CLI arm runner
+-
+-- New tool `tools/run_arm.py`: wraps exactly one bounded CLI arm dispatch
+-  (claude / codex / muse) and writes a machine-readable run record (JSON) plus
+-  a combined stdout+stderr log, each at its own absolute path. Refuses
+-  `--dangerously-skip-permissions`, applies role-scoped `--allowedTools`
+-  whitelists, route-isolates gate claude reviews through a clean config dir
+-  (settings `env` block removed), auto-adds codex `--skip-git-repo-check`
+-  outside git repos, and aborts pre-dispatch on a muse meter/quota block
+-  (zero burn). Exit-code contract: 0 success, 2 bad args/paths, 3 missing
+-  reviewer `VERDICT:` line, 4 underlying CLI failed, 5 meter/quota abort.
+-- New unit tests `tests/test_arm_runner.py`: verdict extraction, run-record
+-  building from a fake log/blob, gate config-dir copy logic, codex flag
+-  building, and the muse quota-abort path (monkeypatched usage call — no
+-  live CLI, no network).
+-- Dispatch guards added to the `build` and `review-commit` SKILL.md
+-  pitfalls: arm jobs run as Hermes background jobs with notify enabled
+-  (never `&` in a foreground call), one absolute log path per concurrent
+-  dispatch, and route isolation for gate claude reviews.
+-
+-## v0.3.0 — risk-first routing
+-
+-- Separate **complexity S0–S3** (planning/decomposition) from **risk R0–R3**
+-  (review depth). `skills/orchestrator/references/risk-routing.md` is the
+-  authoritative classification and stage-routing reference.
+-- Preserve T0–T3 as compatibility review-tier names for existing downstream
+-  stages; the same reviewer lanes, budgets and live-deploy gate remain.
+-- Untrusted input and filesystem boundaries escalate independent of diff size;
+-  ordinary large refactors no longer automatically trigger T2/T3 reviews.
+-- Fix verification guidance: rerun full acceptance tests after every fix and
+-  never equate an exhausted budget with SHIP.
+-- Add regression checks for routing, version and safety invariants.
+-- Align planning-stage gates (spec turns, Goldfish offer, converge loop) with
+-  complexity bands; review budgets stay risk-derived.
+-- Plugin version 0.3.0. No hook implementation changes.
+-- Skill metadata versions stay in their own series: orchestrator 2.1.0,
+-  spec/build/review-commit 2.1.0, grill 1.1.0 (the routing contract is a
+-  minor release for each stage; the plugin release is 0.3.0).
+-
+-## v0.2.3 — coding principles woven in
+-
+-Adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills)
+-(MIT): think before coding, simplicity first, surgical changes, goal-driven
+-execution. Woven in, not installed alongside: one home, pointers everywhere else.
+-
+-- **New single home:** `skills/orchestrator/references/coding-principles.md`.
+-  It holds the four principles in pipeline terms, the T0/T1 plan format, the
+-  definition of an unreachable scenario, and the **builder block**.
+-- **Builder block in every brief.** The builder lane reads only its brief,
+-  so the implementer template (`build/references/per-task-workflow.md`), the
+-  fix-brief template, `workflow-steps.md` Step 1, the feature-build brief and
+-  the batched TDD spec all paste it verbatim. Reports now list assumptions
+-  made and any unrelated dead code noticed (not deleted). Fix briefs add
+-  "every changed line traces to one finding ID".
+-- **Step A Standards axis:** two new baseline checks, **Overbuilt** and
+-  **Drive-by Change**. The per-task quality verdict (T2/T3) uses them too.
+-- **Severity rule:** reachability sets the ceiling. A finding about an
+-  unreachable scenario is a NIT (recorded, never looped on, usually no code
+-  to add). Reachable but can't trigger on the live surface is MINOR. Input
+-  from outside the process is always reachable, so validation, auth and
+-  error handling there are never discounted.
+-- **T0/T1 plan format:** the tier line plus an assumptions line and a
+-  `step → verify: check` plan. This is how small work pins its intent, since
+-  it skips grill and the spec.
+-- **REFACTOR scoped** to code the current TDD cycle or task wrote or changed
+-  (test-evals, the TDD reference, build doctrine, the implementer template).
+-- Plugin version 0.2.3. No hook changes.
+-
+-## v0.2.2 — hygiene after v0.2.1
+-
+-- **Goldfish model pin moved into `lanes.md`.** v0.2.1 pinned the Goldfish
+-  children (`glm-5.3` on `ollama-cloud`) inside `goldfish-spec-review.md`,
+-  outside the pin single home. The pin now sits in a new `lanes.md` § Delegate
+-  pins table: not a reviewer lane, never counted toward a tier's reviewer set.
+-  The Goldfish reference points there. (This also makes the v0.2.1 line
+-  "model selection defers to lanes.md" true.)
+-- **`FIXES.md` taken out of the package.** It's a review artifact (reviewer
+-  IDs, a do-not-re-report list), which the release-hygiene rule keeps out of
+-  what ships. Its F16 line is corrected: no test was added; the existing
+-  `test_prefixed_plugin_skill_names_pass_without_flag` already covers
+-  `dev-pipeline:review-lessons`.
+-- **No cache folders in the zip** (`__pycache__`, `.pytest_cache`).
+-- Plugin version 0.2.2. No skill-behavior or hook changes.
+-
+-## v0.2.1 — three-reviewer gate fix round (pre-install)
+-
+-All fixes are mechanical wording edits applied by the orchestrator after the
+-v0.2.0 three-reviewer gate (Codex REVISE, Opus APPROVE WITH FIXES, Muse
+-APPROVE WITH FIXES); every finding was reproduced first. The findings→fixes
+-map (`FIXES.md`) is kept with the dev notes, outside the package (v0.2.2).
+-
+-- Gate round and its re-gate sit OUTSIDE the tier confirm budget; T0 live
+-  deploys run the gate as their only round; gate OUT-OF-SCOPE = outside the
+-  net diff; worked T2+deploy budget example added.
+-- Per-task workflow tier-branch (T2 ONE combined reviewer, T3 two), per-task
+-  fix budget points at the tier table, requesting-code-review legacy "max 2
+-  cycles" and "two-stage" wording updated to the tier rules.
+-- HOLD-until-all-verdicts is restated as the default; the fix-brief supersede
+-  is a recovery path; Step 8's builder command reads the fix brief, not the
+-  raw review log.
+-- Step 9 stop handling aligned with the protocol (no auto user-escalation);
+-  Step 10 rewritten to lane names, tier reviewer counts and the trivial-fix
+-  rule; review pass required "from lane A or better".
+-- Dead-lane (Reviewer C) substitution rule added to reviewer-dispatch.md;
+-  Bot Mode row names lanes A/B/C; grill covers ambiguous T1; flow-map shows
+-  the Goldfish step; capture example records the model that ran.
+-- Goldfish review scope settled per user decision: offered at T2/T3 after the
+-  approved plan; T0/T1/research exempt; spec-range pass T2/T3; model selection
+-  defers to lanes.md (single home).
+-- Path B declared a T2 greenfield exception in size-tiers rule 7; Path B
+-  keeps both spec turns; implementer report drops "commits"; T0 push
+-  exception (no behavior change) stated in review-commit Step C.
+-- Bare lesson pointers now qualified with `review-lessons/references/...`;
+-  review-lessons "Old names" note covers numbered pitfall references.
+-- All CRLF files converted to LF (__init__.py, 5 references); plugin version
+-  0.2.1.
+-- Qualified `dev-pipeline:review-lessons` create-passing is already asserted
+-  by test_prefixed_plugin_skill_names_pass_without_flag (RESOLVED WITHOUT
+-  CHANGE, Opus-17b).
+-
+-## v0.2.0 — slimmed pipeline, bounded review loops
+-
+-**Why:** review loops were running to R10+. Several v0.1.x rules stacked to
+-keep them open (details at the end of
+-`skills/review-commit/references/confirm-round-protocol.md`).
+-
+-### Review loops (the R10+ fix)
+-- Confirm rounds now review the **fix diff only**, not a fresh full-state diff
+-  each round. Issues in untouched code are `OUT-OF-SCOPE-N`: deferred, not looped
+-  on (a reproduced BLOCKING is the exception).
+-- **Severity floor:** only BLOCKING/MAJOR keep a loop open. MINOR/NIT go to a
+-  deferred list and never trigger a round. The orchestrator re-rates severity
+-  after reproducing.
+-- Confirm rounds go **only to reviewers with open findings**. A reviewer that
+-  returns SHIP drops out.
+-- **Three-reviewer gate runs once**, on the net diff, after the loop converges.
+-  It no longer runs on every round. It is still required before any live deploy.
+-  This changes a standing instruction; confirmed by the user on 2026-10-26.
+-- **Hard round budget per tier:** T1 = 1, T2 = 2, T3 = 3 confirm rounds. When
+-  the budget is spent, the loop stops and asks: ship / one more round /
+-  redesign. "Review loop N times" = N reviews in total.
+-- **Stop conditions:** ship when nothing BLOCKING/MAJOR is open;
+-  **same-class stop** (on the second same-class finding, redesign the class);
+-  **no-progress stop**; **fix-quality stop** (most findings come from the fixes).
+-- Removed the "deep sweep" exception, "never end on a single reviewer's
+-  confirm", and "a 30-45 min round is cheap insurance".
+-- Trivial fixes (≤ ~10 lines, mechanical, no design choice) may be made by the
+-  orchestrator directly, and it has to say so. The old "never hand-code, not
+-  even one line" rule is gone.
+-
+-### Size tiers (new)
+-- `skills/orchestrator/references/size-tiers.md`: T0 Trivial / T1 Small /
+-  T2 Standard / T3 High-stakes. Each tier sets which stages run, how many
+-  reviewers, the per-task review depth (none / one combined reviewer / two
+-  separate reviewers), the converge cap and the confirm-round budget. The tier
+-  is stated up front and can only go up silently, never down.
+-
+-### Contradictions fixed
+-- **Model pins:** a single home in `skills/orchestrator/references/lanes.md`.
+-  Stage files name lanes, not models. The old files disagreed (cursor-grok
+-  4.5 / 4.6 / 4.7, GPT-5.6 vs gpt-6-sol). The outside `model-routing` skill is
+-  older still and should be reconciled with lanes.md.
+-- **Loop caps:** 3 cycles, 5 rounds, "> 5 means churn" and "max 2 cycles" are
+-  replaced by the tier budget in `confirm-round-protocol.md`.
+-- **Test ownership:** the plan names the test cases (behavior, seam, expected
+-  value and its source). `test-evals` writes the tests and runs them RED. The
+-  `build` implementer makes them GREEN and doesn't edit them.
+-- **Test pyramid removed:** 80/15/5 contradicted the seam-first rule. Replaced
+-  by "seam first, then size".
+-- **Task size:** "each task = 2-5 minutes" contradicted "a task is the unit
+-  worth a reviewer gate". Now 2-5 minutes is a step; a task is one test cycle.
+-- **Stale pointers** to superseded skills (`build-review-loop`,
+-  `codex-confirm-loop`, `two-axis-code-review`, `subagent-driven-development`,
+-  the `plan` skill) now point to the plugin's own stages.
+-- Dead links in `build/references/per-task-workflow.md` removed.
+-- `workflow-steps.md` Step 6 told reviewers to read the whole codebase. It now
+-  uses the diff, like the rest of the loop.
+-
+-### review-commit split
+-- `review-commit` keeps the process: `SKILL.md`, `confirm-round-protocol.md`,
+-  `two-axis-single-pass.md`, `workflow-steps.md`, `spec-convergence.md`, and
+-  the new `reviewer-dispatch.md` (CLI mechanics) and `release-hygiene.md`.
+-  It also keeps the brief/contract/loop-plan files and the scripts.
+-- The new **`review-lessons`** skill holds 34 lesson files (SQLite, MCP, REST,
+-  sync, mobile, test-quality traps, CLI quirks…). They are loaded on demand,
+-  one file per case.
+-- Deleted: the verbatim copies `build-review-loop.md` and
+-  `codex-confirm-loop.md`. Their pitfalls became
+-  `review-lessons/references/loop-pitfalls.md` and `confirm-loop-lessons.md`.
+-  Also deleted: `retired-red-flags-archive.md` and
+-  `retired-skill-md-2026-10-archive/`.
+-
+-### Packaging
+-- `plugin.yaml` description cut from ~460 words to one sentence. The old text
+-  is under v0.1.8 below.
+-- The hook registers `review-lessons` as a bundled skill. Tests are updated
+-  (six → seven pinned names). The hook logic is unchanged.
+-- No `__pycache__` / `.pytest_cache` in the package.
+-
+-## v0.1.8 and earlier
+-
+-Original `plugin.yaml` description, kept verbatim:
+-
+-> Development pipeline plugin: six stage skills (spec, build, review-commit, test-evals, grill, orchestrator) plus a pre_tool_call create-gate policy hook that vets every skill_manage create target (flat args and the atomic operations batch shape — including operations as a JSON string or dict, falsy-operations flat fallback, and unknown shapes, every entry examined, dict-structured operations never dropping the call's own flat create) with ONE existence walker mirroring the runtime _find_skill exactly: the ACTIVE profile's skill roots only (get_all_skills_dirs — skills dir, create_dir, skills.external_dirs), each configured root pre-checked against the component-wise exclusion rule over ITS OWN path (a root like /configured/node_modules/skills is skipped entirely), a filtered recursive SKILL.md walk that prunes excluded/dependency and support dirs and does NOT follow symlinked dirs, TWO-PASS sequence (every root's directory-name scan first; the frontmatter pass only when the whole directory scan failed), and frontmatter claimants deduped by the RESOLVED SKILL.md file (two dirs symlinking one SKILL.md = one holder; a unique SKILL.md display-name holder counts as existing; an ambiguous holder stays gated; a batch mixing mutating ops with creates disarms frontmatter-only matches). The create-dedup check is category-independent. Genuinely new skills are blocked unless the gate decides them: BLOCKS apply ONLY to creates whose category is software-development (the gate reserves NEW SOFTWARE-DEVELOPMENT skills; every other category string, non-string category, or absent/empty category passes UNGATED, consumes nothing, and never counts toward the multi-entry rule), and such a create is blocked unless the single-use allow flag at the RESOLVED active-home flag path (interpolated into the block message) is consumed first (one flag = one create; flag left intact on malformed gated names or multi-gated-create batches); sibling profiles are NOT existence roots; the flag's consent is not enforceable across terminal/write_file skill creation — that cross-tool boundary is the documented accepted risk. Errors on a create decision fail closed; all other tool calls pass through. v0.1.3: round-4 walker-only parity, frontmatter-name parity, falsy/unknown-operations gating, resolved flag path in the message. v0.1.4: round-5 root-component exclusion, frontmatter dedupe by resolved SKILL.md, two-pass lookup sequence, mutating-batch frontmatter disarm, dict-operations flat-create preservation, live-probe flag safety. v0.1.5: round-6 — every DISCOVERED SKILL.md path is re-checked at FILE level by the runtime exclusion predicate before counting as a claimant (a root whose own SKILL.md is a directory/symlink escaped the walker's dir-name pruning), multi-entry batches skip the existence lookup entirely (every well-formed create gated; runtime already-exists rejection accepted as over-gating), single-op calls keep full runtime parity, parallel-call interleaving documented as accepted, debug log on fallback-rule switches. v0.1.7: create-gate SCOPED to the software-development category — only creates whose category normalizes to 'software-development' are gated; every other category (and a create with no category) passes ungated, consumes nothing, and never counts toward the multi-entry rule (a mixed batch gates only its gated creates; gate behavior for gated creates is unchanged).
+diff --git a/plugins/dev-pipeline/plugin.yaml b/plugins/dev-pipeline/plugin.yaml
+deleted file mode 100755
+index dbc8be5..0000000
+--- a/plugins/dev-pipeline/plugin.yaml
++++ /dev/null
+@@ -1,39 +0,0 @@
+-name: dev-pipeline
+-version: 0.7.0
+-description: "Development pipeline: six stage skills (orchestrator, grill, spec, test-evals, build, review-commit) planned by S0-S3 complexity and reviewed by R0-R3 risk (T0-T3 compatibility), a briefs skill (stamped briefs, case tables), a review-lessons library, a debug skill (bug-shaped work: reproduce, failing test, minimal fix, tiered review), a repo-context skill (deterministic repo inventory to a maintained context doc, reuse-first for existing convention docs), a setup-lanes skill (interview plus a deterministic lanes.py setup subcommand: coder lanes and reviewer seats into validated override files, machine and untrusted-project scopes), and a pre_tool_call create-gate hook that blocks new software-development skills unless a single-use allow flag is consumed. Stages run unattended and stop only at important forks. Registers a short system-prompt hint routing plain build/review asks to the orchestrator when the host API exists. Includes terminal-backed engineering capability discovery, setup, evidence and gates. See CHANGELOG.md."
+-author: moonlight-lupin
+-license: MIT
+-tags: [dev-pipeline, skills, guardrail, policy-hook]
+-provides_hooks:
+-  - pre_tool_call
+-
+-provides_tools:
+-  - dev_pipeline_engineering_plan
+-  - dev_pipeline_discover
+-  - dev_pipeline_doctor
+-  - dev_pipeline_setup
+-  - dev_pipeline_lsp
+-  - dev_pipeline_engineering_run
+-  - dev_pipeline_gate
+-  - dev_pipeline_ast_search
+-config_schema:
+-  install_allowlist:
+-    type: list
+-    default: []
+-    description: Operator-approved capability IDs permitted to install using fixed recipes.
+-  allow_project_checks:
+-    type: bool
+-    default: false
+-    description: Allow fixed checks that can execute repository code in the configured terminal.
+-  allow_network_checks:
+-    type: bool
+-    default: false
+-    description: Allow scanner requests that can contact external registries or services.
+-  allow_auth_probes:
+-    type: bool
+-    default: false
+-    description: Allow CLI authentication status probes.
+-  required_checks:
+-    type: list
+-    default: []
+-    description: Additional mandatory engineering check IDs; diff hygiene is always required.
+diff --git a/plugins/dev-pipeline/tests/.test_setup_lanes.attest b/plugins/dev-pipeline/tests/.test_setup_lanes.attest
+deleted file mode 100644
+index 0839393..0000000
+--- a/plugins/dev-pipeline/tests/.test_setup_lanes.attest
++++ /dev/null
+@@ -1,2 +0,0 @@
+-tests/test_setup_lanes.py RED for dev-pipeline 0.7.0 Task 1 — authored by test-evals, post-attestation corrections re-attested. Last correction 2026-11-28 (CI lesson): setup write rc re-adjudicated to 0 (machine tooling must not fail a write) — three rc-2 assertions became rc 0 + verification notice; +1 row pinning the tool-less-runner case; one more machine-dependent assertion (roundtrip picks a coder) loosened to the printed-table contract. sha256=83193467aaa6a11cc5305023823cdde4cd6ad8fc393036870e078f288ed1220e
+-re-attest sha256=1403829b4e202119a1d7a1f5f8ff161a92e809c0306c1c9b2acbca6cad973541

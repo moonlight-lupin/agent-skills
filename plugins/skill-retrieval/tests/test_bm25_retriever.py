@@ -44,7 +44,7 @@ def test_parse_skill_md_basic(tmp_path):
         "---\n"
         "\n# Body\n"
     )
-    name, desc = br._parse_skill_md(skill_md)
+    name, desc, _body = br._parse_skill_md(skill_md)
     assert name == "deep-research"
     assert desc == "Autonomous research loop"
 
@@ -60,7 +60,7 @@ def test_parse_skill_md_multiline_description(tmp_path):
         "author: moonlight-lupin\n"
         "---\n"
     )
-    name, desc = br._parse_skill_md(skill_md)
+    name, desc, _body = br._parse_skill_md(skill_md)
     assert name == "skill-retrieval"
     assert "BM25-based skill retrieval plugin." in desc
     assert "Saves tokens per turn." in desc
@@ -69,7 +69,7 @@ def test_parse_skill_md_multiline_description(tmp_path):
 def test_parse_skill_md_missing_fields(tmp_path):
     skill_md = tmp_path / "SKILL.md"
     skill_md.write_text("---\nversion: 1.0\n---\n# No name\n")
-    name, desc = br._parse_skill_md(skill_md)
+    name, desc, _body = br._parse_skill_md(skill_md)
     assert name == ""
     assert desc == ""
 
@@ -125,17 +125,14 @@ def test_bm25_no_matches(small_index):
 
 
 def test_bm25_single_document():
-    """Single-doc corpus: Lucene-clipped IDF is 0, so scores are all zero.
-
-    Build must succeed; retrieve returns [] because idf.clip(min=0) zeros
-    the only term's IDF when n_docs == df == 1.
-    """
+    """Single-doc corpus: Lucene IDF log(1 + ...) stays positive, so it hits."""
     index = br.BM25Index()
     index.build(["only"], ["unique widget factory"])
     assert index._built
-    assert index.retrieve("widget", top_k=5) == []
+    results = index.retrieve("widget", top_k=5)
+    assert [r[0] for r in results] == ["only"]
+    assert results[0][1] > 0
 
-    # Need n_docs >= 3 for a df=1 term to get positive Lucene IDF.
     index2 = br.BM25Index()
     index2.build(
         ["only", "other", "third"],
@@ -149,6 +146,22 @@ def test_bm25_single_document():
     assert len(results) == 1
     assert results[0][0] == "only"
     assert results[0][1] > 0
+
+
+def test_bm25_term_in_half_the_corpus_still_retrieves():
+    """A term in >= half the docs must not be zeroed (old clipped IDF did)."""
+    index = br.BM25Index()
+    index.build(
+        ["commit", "rebase", "calendar"],
+        ["git commit helper", "git rebase tool", "calendar planner"],
+    )
+    assert {r[0] for r in index.retrieve("git", top_k=5)} == {"commit", "rebase"}
+
+
+def test_bm25_two_document_corpus_retrieves():
+    index = br.BM25Index()
+    index.build(["commit", "calendar"], ["git commit helper", "calendar planner"])
+    assert [r[0] for r in index.retrieve("commit", top_k=5)] == ["commit"]
 
 
 def test_bm25_not_built_returns_empty():
@@ -276,12 +289,9 @@ def test_load_active_skills_uses_hermes_discovery_precedence(tmp_path, monkeypat
     _write_skill(external_root, "external-only", "external-only", "External skill")
     _write_skill(plugins_root / "helper" / "skills", "bundled", "bundled", "Bundled skill")
 
-    monkeypatch.setattr(br, "SKILLS_ROOT", br.get_skills_dir())
+    # Legacy path constants stay unset, so this runs the Hermes-discovery
+    # branch of load_active_skills().
     monkeypatch.setattr(br, "get_plugins_dir", lambda: plugins_root)
-    # Keep the runtime path helper and the legacy constants in sync so
-    # `_runtime_paths_are_overridden()` stays False (Hermes-discovery branch).
-    monkeypatch.setattr(br, "PLUGINS_ROOT", plugins_root)
-    monkeypatch.setattr(br, "CONFIG_PATH", br.get_config_path())
 
     # Registry-aware loader: with the real Hermes registry reachable, plugin
     # skills come from the registry, not the fixture dir. Stub it to report
@@ -310,7 +320,7 @@ def test_load_active_skills_uses_hermes_discovery_precedence(tmp_path, monkeypat
     prompt_builder._skill_should_show = lambda *args, **kwargs: True
 
     def parse_skill_file(skill_file):
-        name, desc = br._parse_skill_md(skill_file)
+        name, desc, _body = br._parse_skill_md(skill_file)
         return True, {"name": name}, desc
 
     def build_snapshot_entry(skill_file, root, frontmatter, description):
@@ -392,23 +402,25 @@ def test_get_index_cache_is_scoped_by_hermes_home(monkeypatch, tmp_path):
         str((tmp_path / "profile-b").resolve(strict=False)),
     }
 
-# ─── plugin TOP_K parsing ────────────────────────────────────────────────────
-
-def test_parse_top_k_defaults_and_rejects_invalid():
-    import importlib
+def _load_plugin_module(module_name="skill_retrieval_plugin"):
+    import importlib.util
     import sys
     from pathlib import Path
 
     plugin_dir = Path(__file__).resolve().parent.parent
     sys.path.insert(0, str(plugin_dir))
-    # Import the package __init__ as a module under a unique name so we can
-    # call the helper without requiring a Hermes runtime.
-    import importlib.util
     spec = importlib.util.spec_from_file_location(
-        "skill_retrieval_plugin", plugin_dir / "__init__.py"
+        module_name, plugin_dir / "__init__.py"
     )
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    return mod
+
+
+# ─── plugin env parsing ───────────────────────────────────────────────────────
+
+def test_parse_top_k_defaults_and_rejects_invalid():
+    mod = _load_plugin_module("skill_retrieval_top_k_test")
 
     assert mod._parse_top_k(None) == 6
     assert mod._parse_top_k("") == 6
@@ -416,3 +428,87 @@ def test_parse_top_k_defaults_and_rejects_invalid():
     assert mod._parse_top_k("nope") == 6
     assert mod._parse_top_k("0") == 6
     assert mod._parse_top_k("-3") == 6
+
+
+def test_parse_bool_env_accepts_compaction_switch_values():
+    mod = _load_plugin_module("skill_retrieval_bool_env_test")
+
+    assert mod._parse_bool_env(None) is True
+    assert mod._parse_bool_env("") is True
+    assert mod._parse_bool_env("1") is True
+    assert mod._parse_bool_env("true") is True
+    assert mod._parse_bool_env("yes") is True
+    assert mod._parse_bool_env("on") is True
+    assert mod._parse_bool_env("0") is False
+    assert mod._parse_bool_env("false") is False
+    assert mod._parse_bool_env("no") is False
+    assert mod._parse_bool_env("off") is False
+    assert mod._parse_bool_env("nonsense") is True
+
+
+def test_register_can_disable_prompt_compaction(monkeypatch):
+    mod = _load_plugin_module("skill_retrieval_register_compact_test")
+
+    class Ctx:
+        def __init__(self):
+            self.hooks = []
+            self.middleware = []
+
+        def register_hook(self, name, func):
+            self.hooks.append((name, func))
+
+        def register_middleware(self, name, func):
+            self.middleware.append((name, func))
+
+    monkeypatch.setattr(mod, "COMPACT_SYSTEM_PROMPT", False)
+    ctx = Ctx()
+    mod.register(ctx)
+
+    assert ctx.middleware == [("llm_request", mod._on_llm_request)]
+    assert ("pre_llm_call", mod._on_pre_llm_call) in ctx.hooks
+    assert ("on_skill_lifecycle", mod._on_skill_lifecycle) in ctx.hooks
+
+    prompt = (
+        "<available_skills>\n"
+        "  test:\n"
+        "    - foo: Bar description\n"
+        "</available_skills>"
+    )
+    result = mod._on_llm_request(
+        request={"messages": [{"role": "system", "content": prompt}]},
+        session_id="",
+    )
+    assert result is None
+
+
+def test_frontmatter_keywords_extracts_triggers_and_tags():
+    fm = {
+        "triggers": ["release notes", 7, None, "changelog"],
+        "metadata": {"hermes": {"tags": ["docs", 3, "release"]}},
+    }
+    triggers, tags = br._frontmatter_keywords(fm)
+    assert triggers == ["release notes", "changelog"]
+    assert tags == ["docs", "release"]
+
+
+def test_frontmatter_keywords_never_raises_on_bad_shapes():
+    for fm in ({}, {"triggers": "not-a-list"}, {"metadata": {"hermes": 4}}, None):
+        triggers, tags = br._frontmatter_keywords(fm)
+        assert triggers == [] and tags == []
+
+
+def test_record_skill_includes_triggers_and_tags_in_corpus_text():
+    skills, seen = [], set()
+    br._record_skill(skills, seen, {
+        "frontmatter_name": "rel-notes",
+        "description": "Summarize release notes",
+        "_triggers": ["release notes", "changelog"],
+        "_tags": ["docs"],
+    })
+    assert "triggers: release notes changelog" in skills[0]["text"]
+    assert "tags: docs" in skills[0]["text"]
+    # No triggers/tags -> bare "name: desc" corpus text
+    skills2, seen2 = [], set()
+    br._record_skill(skills2, seen2, {
+        "frontmatter_name": "plain", "description": "d"})
+    assert skills2[0]["text"] == "plain: d"

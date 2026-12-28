@@ -35,16 +35,17 @@ def _reference_bm25(
 ) -> dict[str, list[tuple[str, float]]]:
     """Independent BM25 Okapi implementation for parity checking.
 
-    Uses the same formulas: Okapi TF saturation, Lucene-style clipped IDF
-    (max(0, log((N-df+0.5)/(df+0.5)))), query-token de-duplication, descending
+    Uses the same formulas: Okapi TF saturation, Lucene IDF
+    (log(1 + (N-df+0.5)/(df+0.5))), query-token de-duplication, descending
     sort with score > 0 filter.
     """
 
     def tok(text: str) -> list[str]:
-        import re
-        text = text.lower()
-        text = re.sub(r"[^\w\s]", " ", text)
-        return text.split()
+        # Delegates to the module's tokenizer: this parity test guards the BM25
+        # MATH (IDF, TF saturation, ranking), not the tokenizer. Duplicating the
+        # tokenizer here made the test fail on every tokenizer change (CJK
+        # bigrams, #22) for a reason the test does not cover.
+        return br.tokenize(text)
 
     tokenized = [tok(t) for t in corpus_texts]
     doc_lens = [len(toks) for toks in tokenized]
@@ -57,11 +58,10 @@ def _reference_bm25(
         for t in set(toks):
             df[t] = df.get(t, 0) + 1
 
-    # Clipped IDF.
+    # Lucene IDF.
     idf: dict[str, float] = {}
     for term, d in df.items():
-        val = math.log((n_docs - d + 0.5) / (d + 0.5))
-        idf[term] = max(0.0, val)
+        idf[term] = math.log(1.0 + (n_docs - d + 0.5) / (d + 0.5))
 
     # Precompute per-doc term weights.
     doc_weights: list[dict[str, float]] = []
@@ -223,7 +223,7 @@ def _load_real_corpus():
         parsed = br._parse_skill_md(skill_md)
         if parsed is None:
             continue
-        name, desc = parsed
+        name, desc, _body = parsed
         if not name or not desc:
             continue
         rel = str(skill_md.parent.relative_to(repo_root))
