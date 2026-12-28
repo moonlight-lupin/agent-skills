@@ -17,6 +17,7 @@ agent_skills/
 ├── creative/                         ← image and video generation workflows
 │   ├── image-studio/                 ← staged fal.ai image generation/editing/cleanup
 │   ├── clips-studio/                 ← staged fal.ai short-video generation/animation/camera moves
+│   ├── map-story-explainer/          ← 9:16 map-first explainer from a real story: NASA EO + archive.org + edge-tts + Remotion
 │   └── pexels-stock-photos/          ← free real-world stock photo search + download (Pexels API)
 ├── research/                         ← source-grounded research, enrichment, and RAG skills
 │   ├── deep-research/                ← iterative research engine with structured evidence, source quality ranking, refute polarity, four-label evidence-basis discipline
@@ -62,6 +63,7 @@ New skills are added as folders under the relevant domain directory.
 |-------|--------|-------------|------------|
 | [image-studio](creative/image-studio/) | creative | Staged fal.ai image gen/edit/upscale/cleanup with cost logging + `--dry-run` | pexels-stock-photos |
 | [clips-studio](creative/clips-studio/) | creative | Staged fal.ai short-video: text-to-video, animate still, camera moves | image-studio |
+| [map-story-explainer](creative/map-story-explainer/) | creative | 9:16 map-first explainer (~60–75 s): NASA EO imagery + archive.org footage + edge-tts captions + numpy bed + Remotion animated with `cubic-bezier(.82,0,.3,1)`; render + loudnorm QA scripts | clips-studio |
 | [pexels-stock-photos](creative/pexels-stock-photos/) | creative | Free real-world stock photos (Pexels API, 20k/month) with attribution handling | image-studio |
 | [deep-research](research/deep-research/) | research | Iterative research engine: structured evidence, source quality ranking (primary/secondary/tertiary), refute polarity, overview-first reports, four-label evidence-basis discipline ([VERIFIED]/[SOURCED]/[REASONED]/[ESTIMATED]) | fact-checker, source-tracker |
 | [entity-research](research/entity-research/) | research | Cited company/person dossiers: ownership, adverse media, sanctions, litigation | deep-research |
@@ -113,6 +115,7 @@ Install by copying or symlinking `plugins/skill-retrieval/` into `~/.hermes/plug
 |-------|--------|-------|-------------|
 | image-studio | Stable | ✓ | fal.ai key |
 | clips-studio | Stable | ✓ | fal.ai key |
+| map-story-explainer | Stable | ✓ | Node 18+ with Remotion 4.0.551 + local Chrome, ffmpeg/ffprobe, edge-tts, numpy (music scripts) |
 | pexels-stock-photos | Stable | ✓ | Pexels API key (free) |
 | deep-research | Stable | evals, references | None (prompt-only) |
 | entity-research | Stable | ✓ | None (stdlib) |
