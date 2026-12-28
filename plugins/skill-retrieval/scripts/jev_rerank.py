@@ -194,7 +194,13 @@ def _env_log_path() -> Path:
         base = get_hermes_home()
     except ImportError:
         env_home = os.environ.get("HERMES_HOME", "").strip()
-        base = Path(env_home).expanduser() if env_home else Path.home() / ".hermes"
+        local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+        if env_home:
+            base = Path(env_home).expanduser()
+        elif local_app_data:
+            base = Path(local_app_data) / "hermes"
+        else:
+            base = Path.home() / ".hermes"
     return Path(base) / "data" / "jev-trial" / "rerank_ab_log.jsonl"
 
 

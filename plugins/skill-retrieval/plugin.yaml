@@ -1,10 +1,10 @@
 name: skill-retrieval
-version: 0.9.0
-description: "BM25 skill retrieval. Rewrites the outgoing request's skills index to names-only and injects retrieved skills per turn."
-author: moonlight-lupin
+version: 1.0.0
+description: "Rewrites the outgoing request's skills index to names-only and injects retrieved skills per turn. Nonblocking BM25 retrieval builds and refreshes a persistent in-memory index in the background."
+author: "rtrappman-dev (fork of moonlight-lupin)"
 license: MIT
-homepage: https://github.com/moonlight-lupin/agent-skills/tree/main/plugins/skill-retrieval
-tags: [bm25, skill-retrieval, system-prompt, token-optimization, plugin]
+homepage: https://github.com/rtrappman-dev/agent-skills/tree/main/plugins/skill-retrieval
+tags: [bm25, skill-retrieval, system-prompt, token-optimization, plugin, nonblocking]
 requires_hermes: ">=0.21.1"
 # Hermes' plugin dependency resolver (pm/plugin_declarations.py) reads
 # pyproject.toml, plugin.json, or these manifest keys. It does NOT read
